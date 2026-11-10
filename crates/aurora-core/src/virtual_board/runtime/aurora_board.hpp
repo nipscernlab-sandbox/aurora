@@ -510,6 +510,22 @@ struct Vga : Device {
 
 // A placa ------------------------------------------------------------------------
 
+// As ordens que chegam pelo stdin, divididas entre a thread que as lê e a
+// placa. A thread fica presa no getline até o stdin fechar, o que pode
+// acontecer depois de o main terminar e a placa (uma variável local dele)
+// sair de escopo: por isso a caixa vive num shared_ptr que a thread também
+// segura, e o mutex que ela trava nunca está destruído. Travar o mutex de uma
+// placa já destruída lançava std::system_error ("Invalid argument") no
+// Windows, numa thread sem catch, e o programa terminava com "terminate
+// called" no fim de toda execução.
+struct Inbox {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::deque<std::string> commands;
+    std::atomic<bool> pending{false};
+    bool closed = false;
+};
+
 struct Clock {
     Pin pin;
     Time half;
@@ -529,7 +545,7 @@ public:
 
     int run(const std::function<void()>& eval, const std::function<bool()>& finished) {
         out_.open();
-        std::thread reader([this] { read_commands(); });
+        std::thread reader([inbox = inbox_] { read_commands(*inbox); });
         reader.detach();
         hello();
         for (auto& c : clocks_) c.pin.set(0);
@@ -591,11 +607,7 @@ private:
     std::vector<Clock> clocks_;
     std::vector<std::unique_ptr<Device>> devices_;
     Out out_;
-    std::mutex mutex_;
-    std::condition_variable wake_;
-    std::deque<std::string> commands_;
-    std::atomic<bool> pending_{false};
-    bool closed_ = false;
+    std::shared_ptr<Inbox> inbox_ = std::make_shared<Inbox>();
     bool paused_ = false;
     uint64_t step_left_ = 0;
     double limit_ = 0;
@@ -616,31 +628,32 @@ private:
         out_.message('H', s + "]}");
     }
 
-    void read_commands() {
+    // Roda na thread de leitura e só toca na caixa, nunca na placa.
+    static void read_commands(Inbox& inbox) {
         std::string line;
         while (std::getline(std::cin, line)) {
             if (!line.empty() && line.back() == '\r') line.pop_back();
-            std::lock_guard<std::mutex> lock(mutex_);
-            commands_.push_back(line);
-            pending_ = true;
-            wake_.notify_all();
+            std::lock_guard<std::mutex> lock(inbox.mutex);
+            inbox.commands.push_back(line);
+            inbox.pending = true;
+            inbox.wake.notify_all();
         }
-        std::lock_guard<std::mutex> lock(mutex_);
-        closed_ = true;
-        pending_ = true;
-        wake_.notify_all();
+        std::lock_guard<std::mutex> lock(inbox.mutex);
+        inbox.closed = true;
+        inbox.pending = true;
+        inbox.wake.notify_all();
     }
 
     // Aplica as ordens que chegaram; falso para encerrar.
     bool handle_commands(Time, uint64_t) {
-        if (!pending_) return true;
+        if (!inbox_->pending) return true;
         std::deque<std::string> batch;
         bool closed;
         {
-            std::lock_guard<std::mutex> lock(mutex_);
-            batch.swap(commands_);
-            pending_ = false;
-            closed = closed_;
+            std::lock_guard<std::mutex> lock(inbox_->mutex);
+            batch.swap(inbox_->commands);
+            inbox_->pending = false;
+            closed = inbox_->closed;
         }
         for (auto& line : batch) {
             std::istringstream in(line);
@@ -664,12 +677,17 @@ private:
     bool wait_while_paused(Time now, uint64_t cycles) {
         report(now, 0, cycles, 0);
         while (paused_) {
+            bool closed;
             {
-                std::unique_lock<std::mutex> lock(mutex_);
-                wake_.wait(lock, [this] { return pending_.load(); });
+                std::unique_lock<std::mutex> lock(inbox_->mutex);
+                inbox_->wake.wait(lock, [this] { return inbox_->pending.load(); });
             }
             if (!handle_commands(now, cycles)) return false;
-            if (closed_) return false;
+            {
+                std::lock_guard<std::mutex> lock(inbox_->mutex);
+                closed = inbox_->closed;
+            }
+            if (closed) return false;
         }
         limit_changed_ = true;
         return true;

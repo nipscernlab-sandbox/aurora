@@ -106,6 +106,11 @@ Verilog e VHDL; cada simulação roda numa linguagem só.
   atende outros pedidos do projeto enquanto o watch roda, e a variante
   `Notification::Watch`, que pede um braço novo em quem faz `match` sem
   `_`.
+- A placa virtual terminava toda execução no Windows com "terminate called
+  after throwing an instance of 'std::system_error'" e uns 3 segundos a
+  mais: a thread que lê as ordens do stdin travava o mutex da placa depois
+  de ela sair de escopo no fim do `main`. As ordens agora ficam numa caixa
+  que a thread também segura (desde a 1.1.0).
 
 ## 1.1.0 (2026-11-09)
 
