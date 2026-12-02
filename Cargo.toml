@@ -47,3 +47,6 @@ win32job = "2"
 fst-reader = "0.17"
 roxmltree = "0.21"
 trash = "5.2.9"
+# A hora local de cada rodada do `--watch`. Já vinha pelo `trash`, com o mesmo
+# recurso `clock`.
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }

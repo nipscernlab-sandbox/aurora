@@ -177,7 +177,7 @@ pub enum Event {
 }
 
 /// Quem recebe os eventos.
-type EventSink = Box<dyn Fn(&Event) + Send + Sync>;
+type EventSink = Arc<dyn Fn(&Event) + Send + Sync>;
 
 /// Como acompanhar e interromper uma operação: o [`CancelToken`] e quem
 /// recebe os [`Event`]s. `Control::default()` não cancela e não avisa nada.
@@ -189,6 +189,10 @@ type EventSink = Box<dyn Fn(&Event) + Send + Sync>;
 pub struct Control {
     cancel: CancelToken,
     sink: Option<EventSink>,
+    /// As linhas das ferramentas nem são montadas: o receptor só recebe o
+    /// começo e o fim de cada passo (a rodada calada do
+    /// [`watch`](crate::watch)).
+    skip_output: bool,
 }
 
 impl Control {
@@ -205,7 +209,7 @@ impl Control {
 
     /// Chama `sink` a cada [`Event`].
     pub fn on_event(mut self, sink: impl Fn(&Event) + Send + Sync + 'static) -> Self {
-        self.sink = Some(Box::new(sink));
+        self.sink = Some(Arc::new(sink));
         self
     }
 
@@ -222,6 +226,39 @@ impl Control {
     /// Se alguém recebe eventos. Sem receptor, a operação nem monta o evento.
     pub(crate) fn has_sink(&self) -> bool {
         self.sink.is_some()
+    }
+
+    /// Se alguém recebe as linhas das ferramentas ([`Event::Output`]). Sem
+    /// isso, a operação não lê a saída linha a linha, e o `vvp` guarda a
+    /// dele em buffer, que é mais rápido.
+    pub(crate) fn wants_output(&self) -> bool {
+        self.sink.is_some() && !self.skip_output
+    }
+
+    /// O controle de uma operação dentro desta, com o próprio pedido de
+    /// cancelamento `cancel`: cada evento passa primeiro por `observe` e
+    /// segue para o receptor desta, e as linhas das ferramentas só são
+    /// montadas com `output` e com alguém aqui para recebê-las. É a rodada do
+    /// [`watch`](crate::watch), que uma gravação cancela sem encerrar o
+    /// watch.
+    pub(crate) fn child(
+        &self,
+        cancel: CancelToken,
+        output: bool,
+        observe: impl Fn(&Event) + Send + Sync + 'static,
+    ) -> Control {
+        let parent = self.sink.clone();
+        let skip_output = !output || !self.wants_output();
+        Control {
+            cancel,
+            sink: Some(Arc::new(move |event: &Event| {
+                observe(event);
+                if let Some(parent) = &parent {
+                    parent(event);
+                }
+            })),
+            skip_output,
+        }
     }
 
     pub(crate) fn emit(&self, event: Event) {

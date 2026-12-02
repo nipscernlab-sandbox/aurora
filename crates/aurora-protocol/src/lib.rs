@@ -34,6 +34,7 @@ use aurora_core::history::{CleanOutcome, Cleanup, ReportView, RunComparison, Run
 use aurora_core::locate::ToolchainInfo;
 use aurora_core::verilog::ModuleInterface;
 use aurora_core::virtual_board::{BoardInput, BoardLayout, BoardRun};
+use aurora_core::watch::{WatchOptions, WatchSummary};
 use aurora_core::{
     AddedFile, ErrorInfo, FileMismatch, LayoutConversion, ListPosition, MovedPath, NewProcessor,
     Processor, ProcessorConfig, ProjectFile, ProjectStatus, RemoveOutcome, RemovedProcessor,
@@ -205,6 +206,7 @@ methods! {
     ProcessorOutputs = "processor.outputs" => Vec<i64> [read, agent],
     ProcessorDefaults = "processor.defaults" => NewProcessor [read],
     FlowRun = "flow.run" => FlowOutcome [agent],
+    FlowWatch = "flow.watch" => WatchSummary,
     FlowCommand = "flow.command" => String [read],
     WaveOpen = "wave.open" => WaveOpened,
     WaveSignals = "wave.signals" => WaveSignals [agent],
@@ -218,6 +220,7 @@ methods! {
     HistoryCompare = "history.compare" => RunComparison [read, agent],
     HistoryPlanCleanup = "history.plan_cleanup" => Vec<String> [read],
     HistoryClean = "history.clean" => CleanOutcome,
+    HistorySetRecording = "history.set_recording" => bool,
     ToolchainInfo = "toolchain.info" => ToolchainInfo [read, agent],
     ToolchainVerify = "toolchain.verify" => Vec<FileMismatch> [read, agent],
     ExperimentalList = "experimental.list" => ExperimentalInfo [read, agent],
@@ -489,6 +492,30 @@ pub enum Request {
         #[serde(default)]
         step_output_limit: Option<usize>,
     },
+    /// Roda um fluxo de novo a cada gravação dos arquivos que ele lê, até
+    /// `$/cancel`: compilar, verificar ou simular, sem abrir a onda (o modo
+    /// watch, `aurora_core::watch`). Roda numa thread própria, e cada rodada
+    /// entra na fila do projeto como um `flow.run`, mas cede a vez: um pedido
+    /// do mesmo projeto que chega com ela rodando passa na frente, e ela roda
+    /// de novo depois dele. Enquanto roda, a notificação `watch`, com o
+    /// evento em `event`, e `events` com o começo e o fim de cada passo (e as
+    /// linhas, com `options.output`); no fim, o [`WatchSummary`].
+    #[serde(rename = "flow.watch")]
+    FlowWatch {
+        /// O projeto.
+        #[schemars(with = "String")]
+        project: Utf8PathBuf,
+        /// O fluxo: `build`, `check` ou `simulate`.
+        request: FlowRequest,
+        /// As opções do watch; sem elas, as padrão, com o comando da CLI
+        /// equivalente (`aurora sim -p soma --fast --watch`).
+        #[serde(default)]
+        options: Option<WatchOptions>,
+        /// Quantos bytes do `stdout` e do `stderr` de cada passo vão no
+        /// resultado de cada rodada (`run_finished`), do fim; sem isso, tudo.
+        #[serde(default)]
+        step_output_limit: Option<usize>,
+    },
     /// O comando equivalente de um fluxo, como a CLI o escreveria e como ele
     /// vai para o histórico (`aurora-ide sim -p soma`), para uma interface
     /// mostrar antes de rodar. Resposta: o texto.
@@ -614,6 +641,18 @@ pub enum Request {
         project: Utf8PathBuf,
         /// Os identificadores (do plano).
         ids: Vec<String>,
+    },
+    /// Liga ou desliga a gravação de relatórios no projeto: a chave que os
+    /// fluxos seguem quando o pedido não diz ([`FlowOptions::report`]), e
+    /// que [`ProjectStatus::reports_enabled`] mostra. Os relatórios gravados
+    /// ficam. Resposta: `true` se a chave mudou, `false` se já estava assim.
+    #[serde(rename = "history.set_recording")]
+    HistorySetRecording {
+        /// O projeto.
+        #[schemars(with = "String")]
+        project: Utf8PathBuf,
+        /// Gravar.
+        enabled: bool,
     },
 
     /// O bundle e as ferramentas. Resposta: [`ToolchainInfo`].
@@ -1079,6 +1118,7 @@ impl Request {
             | Request::ProcessorRemove { project, .. }
             | Request::ProcessorOutputs { project, .. }
             | Request::FlowRun { project, .. }
+            | Request::FlowWatch { project, .. }
             | Request::WaveSignals { project }
             | Request::WaveChoose { project, .. }
             | Request::HistoryList { project, .. }
@@ -1086,6 +1126,7 @@ impl Request {
             | Request::HistoryCompare { project, .. }
             | Request::HistoryPlanCleanup { project, .. }
             | Request::HistoryClean { project, .. }
+            | Request::HistorySetRecording { project, .. }
             | Request::FpgaConfigGet { project }
             | Request::FpgaConfigSet { project, .. }
             | Request::FpgaConnect { project, .. }
@@ -1163,13 +1204,15 @@ pub enum Response {
     Vboard(Box<BoardRun>),
     /// `flow.run`.
     Flow(Box<FlowOutcome>),
+    /// `flow.watch`.
+    Watch(WatchSummary),
     /// `wave.open`.
     Wave(WaveOpened),
     /// `wave.signals`.
     Signals(Box<WaveSignals>),
     /// `wave.choose`.
     Choice(WaveChoiceOutcome),
-    /// `wave.reset_layout`.
+    /// `wave.reset_layout`, `history.set_recording`, `github.logout`.
     Flag(bool),
     /// `history.list`.
     Reports(Vec<RunSummary>),

@@ -611,6 +611,59 @@
       ]
     },
     {
+      "description": "Roda um fluxo de novo a cada gravação dos arquivos que ele lê, até\n`$/cancel`: compilar, verificar ou simular, sem abrir a onda (o modo\nwatch, `aurora_core::watch`). Roda numa thread própria, e cada rodada\nentra na fila do projeto como um `flow.run`, mas cede a vez: um pedido\ndo mesmo projeto que chega com ela rodando passa na frente, e ela roda\nde novo depois dele. Enquanto roda, a notificação `watch`, com o\nevento em `event`, e `events` com o começo e o fim de cada passo (e as\nlinhas, com `options.output`); no fim, o [`WatchSummary`].",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "const": "flow.watch"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "description": "O projeto.",
+              "type": "string"
+            },
+            "request": {
+              "description": "O fluxo: `build`, `check` ou `simulate`.",
+              "$ref": "#/$defs/FlowRequest"
+            },
+            "options": {
+              "description": "As opções do watch; sem elas, as padrão, com o comando da CLI\nequivalente (`aurora sim -p soma --fast --watch`).",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WatchOptions"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "step_output_limit": {
+              "description": "Quantos bytes do `stdout` e do `stderr` de cada passo vão no\nresultado de cada rodada (`run_finished`), do fim; sem isso, tudo.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint",
+              "minimum": 0,
+              "default": null
+            }
+          },
+          "required": [
+            "project",
+            "request"
+          ]
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ]
+    },
+    {
       "description": "O comando equivalente de um fluxo, como a CLI o escreveria e como ele\nvai para o histórico (`aurora-ide sim -p soma`), para uma interface\nmostrar antes de rodar. Resposta: o texto.",
       "type": "object",
       "properties": {
@@ -1011,6 +1064,37 @@
           "required": [
             "project",
             "ids"
+          ]
+        }
+      },
+      "required": [
+        "method",
+        "params"
+      ]
+    },
+    {
+      "description": "Liga ou desliga a gravação de relatórios no projeto: a chave que os\nfluxos seguem quando o pedido não diz ([`FlowOptions::report`]), e\nque [`ProjectStatus::reports_enabled`] mostra. Os relatórios gravados\nficam. Resposta: `true` se a chave mudou, `false` se já estava assim.",
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "const": "history.set_recording"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "description": "O projeto.",
+              "type": "string"
+            },
+            "enabled": {
+              "description": "Gravar.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "project",
+            "enabled"
           ]
         }
       },
@@ -2834,6 +2918,14 @@
           "format": "uint",
           "minimum": 0,
           "default": null
+        },
+        "report": {
+          "description": "Se esta rodada grava relatório no histórico: `None` segue a chave do\nprojeto ([`history::recording`](crate::history::recording));\n`Some(false)` não grava, como o `--no-report` da CLI; `Some(true)`\ngrava mesmo com a chave desligada.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2853,6 +2945,59 @@
           "type": "string",
           "const": "window"
         }
+      ]
+    },
+    "WatchOptions": {
+      "description": "Como o watch roda cada rodada. [`WatchOptions::new`] e os campos ausentes\nem JSON têm os padrões ditos em cada campo.",
+      "type": "object",
+      "properties": {
+        "command": {
+          "description": "O comando de cada rodada, para o resultado e para o relatório\n([`FlowOptions::command`]): `aurora sim -p soma --fast --watch`.",
+          "type": "string"
+        },
+        "debounce_ms": {
+          "description": "Quanto esperar sem gravação nova antes de rodar, em milissegundos.\nPadrão: 300.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 300
+        },
+        "report": {
+          "description": "Se as rodadas gravam relatório ([`FlowOptions::report`]). Padrão:\n`false`, qualquer que seja a chave do projeto, porque uma rodada por\ngravação encheria o histórico; `true` grava; `null` segue a chave.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": false
+        },
+        "run_timeout_s": {
+          "description": "O prazo da simulação de cada rodada, em segundos, quando o pedido não\ntraz o dele (`timeout_s`): um testbench sem `$finish` termina como\n`timed_out` em vez de prender o watch. Padrão: 60; `null`, sem prazo.\nA compilação não tem prazo: interromper a do Verilator faria a\npróxima recomeçar do zero.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "default": 60
+        },
+        "output": {
+          "description": "Repassar ao [`Control`] as linhas que as ferramentas escrevem\n([`Event::Output`]). Padrão: `false`, como a simulação rápida calada\nda AURORA IDE: o começo e o fim de cada passo passam, as linhas não, e\no `vvp` nem as escreve uma a uma. O fim da saída de cada passo vem no\nresultado de qualquer jeito.",
+          "type": "boolean",
+          "default": false
+        },
+        "port_values_limit": {
+          "description": "Quantos valores de cada porta de saída o resultado leva\n([`FlowOptions::port_values_limit`]). Padrão: 0, só a contagem;\n`null`, todos.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "default": 0
+        }
+      },
+      "required": [
+        "command"
       ]
     },
     "WaveRequest": {

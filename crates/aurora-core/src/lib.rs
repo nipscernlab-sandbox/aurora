@@ -165,6 +165,7 @@ mod toolchain;
 pub mod verilog;
 pub mod vhdl;
 pub mod virtual_board;
+pub mod watch;
 mod wave;
 mod wave_layout;
 mod wave_signals;

@@ -10,7 +10,7 @@ use aurora_core::flows::{
     FlowOptions, FlowOutcome, FlowRequest, LayoutPolicy, Phase, Progress, WaveChoice, WavePolicy,
     WaveRequest, WaveSource, choose_signals, open_wave, run,
 };
-use aurora_core::{CancelToken, Control, Project, Simulator, Status, Toolchain};
+use aurora_core::{CancelToken, Control, Project, Simulator, Status, Toolchain, history};
 
 /// Roda um fluxo guardando o que ele disse, em ordem, como etiquetas.
 fn run_logged(
@@ -37,6 +37,7 @@ fn run_logged(
             Progress::Programmed(_) => "programmed".to_owned(),
             Progress::Recorded(id) => format!("recorded:{id}"),
             Progress::ReportNotSaved(_) => "report_not_saved".to_owned(),
+            Progress::NotRecorded(reason) => format!("not_recorded:{reason:?}"),
             Progress::WaveOpened(_) => "wave_opened".to_owned(),
             Progress::RtlViewer { .. } => "rtl_viewer".to_owned(),
         };
@@ -256,6 +257,54 @@ fn check_runs_on_what_is_on_disk_without_building() {
     assert_eq!(log[0], "phase:Check");
     assert_eq!(log[1], "checked");
     assert!(log[2].starts_with("recorded:"));
+}
+
+#[test]
+fn the_project_switch_and_the_run_option_decide_whether_a_report_is_recorded() {
+    let Some(toolchain) = common::toolchain() else {
+        return;
+    };
+    let (_guard, root) = common::example("contador");
+    let mut project = Project::open(&root).unwrap();
+    let request = FlowRequest::Check {
+        file: None,
+        processor: None,
+        lint: false,
+    };
+    let mut check = |report: Option<bool>| {
+        let mut options = options("aurora check");
+        options.report = report;
+        run_logged(
+            &toolchain,
+            &mut project,
+            &request,
+            &options,
+            &Control::default(),
+        )
+    };
+
+    // Chave desligada: a verificação roda e nada é gravado, nem erro.
+    assert!(history::set_recording(&Project::open(&root).unwrap(), false).unwrap());
+    let (outcome, log) = check(None);
+    assert!(outcome.succeeded, "{outcome:#?}");
+    assert_eq!(log, ["phase:Check", "checked", "not_recorded:Off"]);
+    assert_eq!((outcome.report, outcome.report_error), (None, None));
+    // A rodada pode gravar mesmo assim.
+    let (outcome, log) = check(Some(true));
+    assert!(log[2].starts_with("recorded:run-"), "{log:?}");
+    assert!(outcome.report.is_some());
+
+    // Chave ligada: a rodada pode pedir para não gravar.
+    assert!(history::set_recording(&Project::open(&root).unwrap(), true).unwrap());
+    let (outcome, log) = check(Some(false));
+    assert_eq!(log[2], "not_recorded:Asked");
+    assert!(outcome.report.is_none());
+    let project = Project::open(&root).unwrap();
+    assert_eq!(
+        history::list(&project).unwrap().len(),
+        1,
+        "só a rodada que forçou"
+    );
 }
 
 #[test]

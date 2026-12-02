@@ -42,6 +42,7 @@ macro_rules! reports {
             vec![
                 $(($name, schema_of::<$type>()),)*
                 ("events", schema_of::<EventLine>()),
+                ("watch-events", schema_of::<WatchLine>()),
                 // O protocolo do aurora serve, nas duas vistas: os pedidos (campos
                 // opcionais onde o core tem um valor fixo) e as respostas.
                 ("protocol-request", aurora_protocol::request_schema()),
@@ -76,6 +77,7 @@ reports! {
     "check" => CheckReport,
     "hierarchy" => HierarchyResult,
     "sim" => SimReport,
+    "watch" => aurora_core::watch::WatchSummary,
     "wave" => WaveReport,
     "wave-signals" => aurora_core::WaveSignals,
     "wave-select" => WaveChoiceReport,
@@ -83,6 +85,7 @@ reports! {
     "report" => ReportShowReport,
     "report-list" => ReportListReport,
     "report-clean" => ReportCleanReport,
+    "report-recording" => ReportRecordingReport,
     "report-compare" => RunComparison,
     "tools" => ToolsReport,
     "install" => aurora_installer::add::InstallReport,
@@ -157,6 +160,9 @@ pub struct StatusReport {
     /// (`Project::issues`): caminho de outra máquina achado pela cauda,
     /// topo fora da lista, processador com nome que não compila.
     pub issues: Vec<ProjectIssue>,
+    /// Os fluxos gravam relatório neste projeto (`aurora report on` e
+    /// `aurora report off`).
+    pub reports_enabled: bool,
 }
 
 /// Um processador em `aurora status`.
@@ -262,7 +268,8 @@ pub struct BuildReport {
     /// Vazio se já estavam no projeto.
     pub registered: Vec<AddedFile>,
     /// O relatório gravado no histórico do projeto (`run-000042`), para
-    /// `aurora report show`; `null` se nada rodou ou se não pôde ser gravado.
+    /// `aurora report show`; `null` se nada rodou, se não pôde ser gravado
+    /// ou se a rodada não grava (`--no-report`, `aurora report off`).
     pub report: Option<String>,
 }
 
@@ -273,7 +280,8 @@ pub struct CheckReport {
     /// está no disco.
     pub check: CheckResult,
     /// O relatório gravado no histórico do projeto (`run-000042`), para
-    /// `aurora report show`; `null` se nada rodou ou se não pôde ser gravado.
+    /// `aurora report show`; `null` se nada rodou, se não pôde ser gravado
+    /// ou se a rodada não grava (`--no-report`, `aurora report off`).
     pub report: Option<String>,
 }
 
@@ -295,7 +303,8 @@ pub struct SimReport {
     /// Com `--open`, o processo do surfer-aurora.
     pub surfer_pid: Option<u32>,
     /// O relatório gravado no histórico do projeto (`run-000042`), para
-    /// `aurora report show`; `null` se nada rodou ou se não pôde ser gravado.
+    /// `aurora report show`; `null` se nada rodou, se não pôde ser gravado
+    /// ou se a rodada não grava (`--no-report`, `aurora report off`).
     pub report: Option<String>,
 }
 
@@ -382,7 +391,8 @@ pub struct SynthReport {
     #[schemars(with = "Option<String>")]
     pub rtl_viewer: Option<Utf8PathBuf>,
     /// O relatório gravado no histórico do projeto (`run-000042`), para
-    /// `aurora report show`; `null` se nada rodou ou se não pôde ser gravado.
+    /// `aurora report show`; `null` se nada rodou, se não pôde ser gravado
+    /// ou se a rodada não grava (`--no-report`, `aurora report off`).
     pub report: Option<String>,
 }
 
@@ -405,6 +415,9 @@ pub struct ReportShowReport {
 pub struct ReportListReport {
     /// Os relatórios, até o `--limit`.
     pub reports: Vec<RunSummary>,
+    /// Os fluxos gravam relatório neste projeto: a chave de `aurora report
+    /// on` e `aurora report off`.
+    pub recording: bool,
 }
 
 /// `aurora report clean`: os relatórios apagados.
@@ -415,6 +428,15 @@ pub struct ReportCleanReport {
     pub removed: Vec<String>,
     /// Quantos ficaram no histórico.
     pub kept: usize,
+}
+
+/// `aurora report on` e `aurora report off`: a chave do projeto.
+#[derive(Serialize, JsonSchema)]
+pub struct ReportRecordingReport {
+    /// Os fluxos gravam relatório neste projeto, agora.
+    pub enabled: bool,
+    /// A chave mudou; `false` se já estava assim.
+    pub changed: bool,
 }
 
 /// `aurora tools`.
@@ -561,6 +583,19 @@ pub struct LearnWaveReport {
 #[serde(untagged)]
 #[allow(dead_code)]
 enum EventLine {
+    Event(Event),
+    Result(ResultLine),
+}
+
+/// Uma linha do `--events` com `--watch`: um evento do watch, um evento das
+/// ferramentas de uma rodada ou, na última linha, o resultado (o resumo do
+/// watch, ou o erro que o parou). Os dois tipos de evento têm o tipo em
+/// `event`, sem nome repetido entre eles.
+#[derive(JsonSchema)]
+#[serde(untagged)]
+#[allow(dead_code)]
+enum WatchLine {
+    Watch(aurora_core::watch::WatchEvent),
     Event(Event),
     Result(ResultLine),
 }

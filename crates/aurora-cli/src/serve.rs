@@ -20,12 +20,20 @@
 //! `-32001`; um fluxo em andamento para e devolve o resultado com `status:
 //! cancelled`, como a CLI faz com o Ctrl+C.
 //!
+//! O `flow.watch` roda numa thread própria até `$/cancel`, e cada rodada
+//! dele entra na fila do worker do projeto como um pedido. Um pedido do
+//! projeto que chega com a rodada rodando passa na frente dela: a rodada
+//! para, como numa gravação, e roda de novo depois dele ([`ProjectQueue`]).
+//! Assim um pedido não espera a rodada automática terminar (no máximo, a
+//! compilação do modelo do Verilator) nem acha o projeto travado por ela.
+//!
 //! Quando a entrada fecha, o que já foi pedido roda até o fim e é
-//! respondido, e o servidor sai depois, com a notificação `shutdown`; se o
-//! cliente fechou também a saída, o que roda é cancelado. Com `shutdown`,
-//! com um sinal e depois de um `update.apply` que trocou os arquivos (o
-//! binário dele é outro), o servidor cancela o que está rodando, espera até
-//! 3 s e sai, com a notificação `shutdown` antes.
+//! respondido, e o servidor sai depois, com a notificação `shutdown`; um
+//! `flow.watch`, que não acaba sozinho e não pode mais ser cancelado, para
+//! logo. Se o cliente fechou também a saída, o que roda é cancelado. Com
+//! `shutdown`, com um sinal e depois de um `update.apply` que trocou os
+//! arquivos (o binário dele é outro), o servidor cancela o que está rodando,
+//! espera até 3 s e sai, com a notificação `shutdown` antes.
 //!
 //! Um parâmetro que o método não tem é recusado (`-32602`), com o nome mais
 //! parecido, em vez de ignorado; no `flow.run`, também um campo que o fluxo
@@ -49,8 +57,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender, SyncSender};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -61,6 +69,7 @@ use aurora_core::fpga::{self, FpgaConfig};
 use aurora_core::history;
 use aurora_core::locate;
 use aurora_core::virtual_board::{self, BoardInput, BoardLayout};
+use aurora_core::watch::{self, Queue, Turn, WatchEvent, WatchOptions};
 use aurora_core::{AuroraError, CancelToken, Control, ErrorInfo, NewProcessor, Project, Toolchain};
 use aurora_installer::add::{self as installer_add, Payload};
 use aurora_installer::install::Event as InstallEvent;
@@ -386,9 +395,16 @@ impl Writer {
     }
 
     /// Uma notificação do core sobre o pedido `id`: o `type` vira o método,
-    /// e o resto vai em `params` com o `id`.
-    fn notify_for(&self, id: &Value, notification: &Notification) {
-        let Ok(Value::Object(mut fields)) = serde_json::to_value(notification) else {
+    /// e o resto vai em `params` com o `id`. Com `limit`, o `stdout` e o
+    /// `stderr` dos passos são cortados nele, como na resposta do `flow.run`.
+    fn notify_for(&self, id: &Value, notification: &Notification, limit: Option<usize>) {
+        let Ok(mut value) = serde_json::to_value(notification) else {
+            return;
+        };
+        if let Some(limit) = limit {
+            trim_step_output(&mut value, limit);
+        }
+        let Value::Object(mut fields) = value else {
             return;
         };
         let method = fields
@@ -408,9 +424,29 @@ struct Pending {
     started: Arc<AtomicBool>,
     /// É um `update.check`, que só consulta.
     check_only: bool,
+    /// Não acaba sozinho (`flow.watch`): só com `$/cancel`.
+    endless: bool,
 }
 
 type Job = Box<dyn FnOnce() + Send>;
+
+/// O worker de uma chave: a fila dos pedidos, numa thread, e a conta que a
+/// vez do `flow.watch` faz dela.
+struct Worker {
+    jobs: Sender<Job>,
+    line: Arc<Mutex<Line>>,
+}
+
+/// A fila de um worker vista pelas rodadas do `flow.watch` ([`ProjectQueue`]).
+#[derive(Debug, Default)]
+struct Line {
+    /// Trabalhos na fila ou rodando: pedidos e vezes do watch.
+    pending: usize,
+    /// Pedidos na fila que ainda não começaram, sem as vezes do watch.
+    requests: usize,
+    /// O aviso da vez do watch que está rodando: um pedido chegou e a quer.
+    turn: Option<Arc<AtomicBool>>,
+}
 
 /// Por que um pedido não deu certo: um erro do core (que ganha a dica da
 /// CLI ao sair) ou um já em forma de [`ErrorInfo`].
@@ -477,7 +513,7 @@ pub(crate) struct Server {
     /// trocou o binário deste servidor.
     exit_when_done: AtomicBool,
     pending: Mutex<HashMap<String, Pending>>,
-    workers: Mutex<HashMap<String, Sender<Job>>>,
+    workers: Mutex<HashMap<String, Worker>>,
     /// As placas virtuais rodando (`vboard.run`), pelo id do pedido: por onde
     /// vão as entradas de `vboard.input` e a placa, para conferi-las.
     boards: Mutex<HashMap<String, (Sender<BoardInput>, BoardLayout)>>,
@@ -658,6 +694,7 @@ impl Server {
                     cancel: cancel.clone(),
                     started: Arc::clone(&started),
                     check_only: matches!(request, Request::UpdateCheck),
+                    endless: matches!(request, Request::FlowWatch { .. }),
                 },
             );
         let lane = lane_of(&request);
@@ -720,13 +757,10 @@ impl Server {
         }
     }
 
-    /// Entrega um trabalho ao worker `key`, criando-o se preciso.
-    fn enqueue(&self, key: &str, job: Job) {
-        let mut workers = self
-            .workers
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let sender = workers.entry(key.to_owned()).or_insert_with(|| {
+    /// A fila e a conta do worker `key`, criando-o se preciso.
+    fn worker(&self, key: &str) -> (Sender<Job>, Arc<Mutex<Line>>) {
+        let mut workers = lock(&self.workers);
+        let worker = workers.entry(key.to_owned()).or_insert_with(|| {
             let (tx, rx) = mpsc::channel::<Job>();
             let tail: Vec<char> = key.chars().rev().take(20).collect();
             let short: String = tail.into_iter().rev().collect();
@@ -738,11 +772,78 @@ impl Server {
                     }
                 })
                 .expect("spawn a worker thread");
-            tx
+            Worker {
+                jobs: tx,
+                line: Arc::default(),
+            }
         });
-        if sender.send(job).is_err() {
-            tracing::error!("The worker {key} is gone");
+        (worker.jobs.clone(), Arc::clone(&worker.line))
+    }
+
+    /// Entrega um pedido ao worker `key`. A vez do watch que roda ali é
+    /// avisada: o pedido passa na frente da rodada.
+    fn enqueue(&self, key: &str, job: Job) {
+        let (jobs, line) = self.worker(key);
+        {
+            let mut line = lock(&line);
+            line.pending += 1;
+            line.requests += 1;
+            if let Some(turn) = &line.turn {
+                turn.store(true, Ordering::SeqCst);
+            }
         }
+        let count = Arc::clone(&line);
+        let job: Job = Box::new(move || {
+            lock(&count).requests -= 1;
+            job();
+            lock(&count).pending -= 1;
+        });
+        if jobs.send(job).is_err() {
+            tracing::error!("The worker {key} is gone");
+            let mut line = lock(&line);
+            line.pending -= 1;
+            line.requests -= 1;
+        }
+    }
+
+    /// Põe a vez de uma rodada do watch na fila do worker `key`. Quando ela
+    /// chega, o worker manda por `granted` o aviso de que um pedido a quer
+    /// (já ligado se um pedido espera atrás dela) e fica com a rodada até
+    /// ela soltar a outra ponta de `release`; uma rodada que desistiu antes
+    /// (o watch parou) não segura nada. Devolve se há trabalho na frente.
+    fn enqueue_turn(
+        &self,
+        key: &str,
+        granted: SyncSender<Arc<AtomicBool>>,
+        release: Receiver<()>,
+    ) -> bool {
+        let (jobs, line) = self.worker(key);
+        let ahead = {
+            let mut line = lock(&line);
+            line.pending += 1;
+            line.pending > 1
+        };
+        let count = Arc::clone(&line);
+        let job: Job = Box::new(move || {
+            let wanted = {
+                let mut line = lock(&count);
+                let wanted = Arc::new(AtomicBool::new(line.requests > 0));
+                line.turn = Some(Arc::clone(&wanted));
+                wanted
+            };
+            if granted.send(wanted).is_ok() {
+                // Até a rodada soltar a vez.
+                let _ = release.recv();
+            }
+            let mut line = lock(&count);
+            line.turn = None;
+            line.pending -= 1;
+        });
+        if jobs.send(job).is_err() {
+            tracing::error!("The worker {key} is gone");
+            lock(&line).pending -= 1;
+        }
+        ahead
     }
 
     /// `$/cancel`: marca o token do pedido, rodando ou na fila.
@@ -773,11 +874,15 @@ impl Server {
     }
 
     /// Encerra porque a entrada fechou: o que já foi pedido roda até o fim
-    /// e é respondido, como num `printf ... | aurora serve`. Se o cliente
-    /// fechou também a saída, não há a quem responder, e o que roda é
-    /// cancelado.
+    /// e é respondido, como num `printf ... | aurora serve`, menos o
+    /// `flow.watch`, que não acaba sozinho e não pode mais ser cancelado.
+    /// Se o cliente fechou também a saída, não há a quem responder, e o que
+    /// roda é cancelado.
     fn finish_after_input(&self) {
         self.shutting_down.store(true, Ordering::SeqCst);
+        for entry in lock(&self.pending).values().filter(|entry| entry.endless) {
+            entry.cancel.cancel();
+        }
         while !self.pending_is_empty() {
             if self.writer.is_closed() {
                 self.cancel_all();
@@ -858,7 +963,15 @@ impl Server {
             None => {
                 let writer = self.writer.clone();
                 let id = id.clone();
-                Arc::new(move |notification| writer.notify_for(&id, &notification))
+                // O resultado de cada rodada do watch sai numa notificação,
+                // com o corte que o `flow.run` faz na resposta.
+                let limit = match &request {
+                    Request::FlowWatch {
+                        step_output_limit, ..
+                    } => *step_output_limit,
+                    _ => None,
+                };
+                Arc::new(move |notification| writer.notify_for(&id, &notification, limit))
             }
         };
         Ok(match request {
@@ -1029,6 +1142,42 @@ impl Server {
                 dispatcher.finish();
                 Response::Flow(Box::new(outcome?))
             }
+            Request::FlowWatch {
+                project,
+                request,
+                options,
+                // Cortado ao mandar cada notificação (`emit`).
+                step_output_limit: _,
+            } => {
+                let options = options.unwrap_or_else(|| {
+                    WatchOptions::new(format!("{} --watch", request.command_line("aurora")))
+                });
+                // O projeto que não existe é `spf_missing`, como nos outros
+                // métodos.
+                drop(open_project(&project)?);
+                let deliver = Arc::clone(&emit);
+                let dispatcher =
+                    Dispatcher::start(Limits::default(), move |notification| deliver(notification));
+                let control = dispatcher.control(cancel);
+                let events = |event: WatchEvent| dispatcher.notify(Notification::Watch { event });
+                let queue = ProjectQueue {
+                    server: self,
+                    key: project_key(&project),
+                };
+                // O pedido errado vem antes do bundle, como no `flow.run`.
+                let summary = watch::run_queued(
+                    || self.toolchain(),
+                    &project,
+                    &request,
+                    &options,
+                    &events,
+                    &control,
+                    &queue,
+                );
+                // Tudo o que o watch disse sai antes da resposta.
+                dispatcher.finish();
+                Response::Watch(summary?)
+            }
             Request::FlowCommand { request, program } => {
                 Response::Text(request.command_line(program.as_deref().unwrap_or("aurora")))
             }
@@ -1126,6 +1275,9 @@ impl Server {
             }
             Request::HistoryClean { project, ids } => {
                 Response::Cleaned(history::clean(&open_project(&project)?, &ids)?)
+            }
+            Request::HistorySetRecording { project, enabled } => {
+                Response::Flag(history::set_recording(&open_project(&project)?, enabled)?)
             }
             Request::ToolchainInfo => {
                 // Um bundle que não abre vem em `found: false`, e um
@@ -1814,10 +1966,11 @@ fn lane_of(request: &Request) -> Lane {
     }
     // A placa virtual roda até ser cancelada, e as entradas dela chegam
     // enquanto isso: nenhuma das duas espera na fila do projeto, nem a
-    // segura.
+    // segura. O watch também roda até ser cancelado, e cada rodada dele
+    // entra na fila sozinha (`ProjectQueue`).
     if matches!(
         request,
-        Request::VboardRun { .. } | Request::VboardInput { .. }
+        Request::VboardRun { .. } | Request::VboardInput { .. } | Request::FlowWatch { .. }
     ) {
         return Lane::Thread;
     }
@@ -1828,6 +1981,62 @@ fn lane_of(request: &Request) -> Lane {
         Some(project) => Lane::Worker(project_key(project)),
         None => Lane::Worker("general".to_owned()),
     }
+}
+
+/// A fila de um projeto no servidor, para as rodadas do `flow.watch`: cada
+/// tentativa de rodada entra na fila do worker do projeto como um pedido
+/// ([`Server::enqueue_turn`]), e um pedido que chega com ela rodando liga o
+/// aviso da vez ([`Turn::wanted`]): a rodada para e volta para a fila, atrás
+/// dele.
+struct ProjectQueue<'a> {
+    server: &'a Server,
+    key: String,
+}
+
+impl Queue for ProjectQueue<'_> {
+    fn turn(
+        &self,
+        stop: &dyn Fn() -> bool,
+        waiting: &mut dyn FnMut(),
+    ) -> Option<Box<dyn Turn + '_>> {
+        let (granted, arrival) = mpsc::sync_channel(1);
+        let (release, held) = mpsc::channel();
+        if self.server.enqueue_turn(&self.key, granted, held) {
+            waiting();
+        }
+        loop {
+            match arrival.recv_timeout(Duration::from_millis(50)) {
+                Ok(wanted) => {
+                    return Some(Box::new(QueueTurn {
+                        wanted,
+                        _release: release,
+                    }));
+                }
+                Err(RecvTimeoutError::Timeout) if !stop() => {}
+                // O watch parou antes da vez, ou o worker sumiu.
+                Err(_) => return None,
+            }
+        }
+    }
+}
+
+/// A vez de uma rodada no worker do projeto. Soltá-la fecha `_release`, e
+/// o worker passa ao próximo da fila.
+struct QueueTurn {
+    wanted: Arc<AtomicBool>,
+    _release: Sender<()>,
+}
+
+impl Turn for QueueTurn {
+    fn wanted(&self) -> bool {
+        self.wanted.load(Ordering::SeqCst)
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A chave do worker de um projeto: a raiz canônica dele.
@@ -2358,6 +2567,10 @@ mod tests {
         );
         assert_eq!(values, json!([1, -2]));
         call("history.list", json!({"project": project}));
+        call(
+            "history.set_recording",
+            json!({"project": project, "enabled": false}),
+        );
         call("experimental.list", json!({}));
         call("fpga.boards", json!({}));
         assert!(call("fpga.config", json!({"project": project})).is_null());
@@ -2473,6 +2686,115 @@ mod tests {
     }
 
     #[test]
+    fn a_request_takes_the_turn_of_a_watch_round_and_goes_first() {
+        let (server, _rx) = server();
+        let queue = ProjectQueue {
+            server: &server,
+            key: "projeto".into(),
+        };
+        let never = || false;
+        // Fila vazia: a vez vem logo, sem espera.
+        let mut waited = 0;
+        let turn = queue.turn(&never, &mut || waited += 1).expect("a vez");
+        assert_eq!(waited, 0);
+        assert!(!turn.wanted());
+        // Um pedido chega com a rodada rodando: avisa a vez e espera por ela.
+        let (ran, done) = mpsc::channel();
+        server.enqueue(
+            "projeto",
+            Box::new(move || {
+                let _ = ran.send(());
+            }),
+        );
+        assert!(turn.wanted());
+        assert!(
+            done.recv_timeout(Duration::from_millis(100)).is_err(),
+            "o pedido espera a vez"
+        );
+        drop(turn);
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("o pedido roda quando a vez é solta");
+
+        // Com um pedido rodando, a vez espera, e a rodada é avisada disso. Um
+        // pedido que chega atrás dela a faz vir já avisada.
+        let gate = Arc::new(AtomicBool::new(false));
+        let hold = |gate: &Arc<AtomicBool>| -> Job {
+            let gate = Arc::clone(gate);
+            Box::new(move || {
+                while !gate.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+            })
+        };
+        server.enqueue("projeto", hold(&gate));
+        thread::scope(|scope| {
+            let waiter = scope.spawn(|| {
+                let mut waited = 0;
+                let wanted = queue
+                    .turn(&never, &mut || waited += 1)
+                    .map(|turn| turn.wanted());
+                (waited, wanted)
+            });
+            thread::sleep(Duration::from_millis(100));
+            server.enqueue("projeto", Box::new(|| {}));
+            gate.store(true, Ordering::SeqCst);
+            assert_eq!(waiter.join().unwrap(), (1, Some(true)));
+        });
+
+        // Desistir da vez na fila (o watch parou) não segura o worker.
+        let gate = Arc::new(AtomicBool::new(false));
+        server.enqueue("projeto", hold(&gate));
+        assert!(queue.turn(&|| true, &mut || {}).is_none());
+        let (ran, done) = mpsc::channel();
+        server.enqueue(
+            "projeto",
+            Box::new(move || {
+                let _ = ran.send(());
+            }),
+        );
+        gate.store(true, Ordering::SeqCst);
+        done.recv_timeout(Duration::from_secs(5))
+            .expect("o pedido depois da vez abandonada roda");
+        let line = server.worker("projeto").1;
+        let mut settled = false;
+        for _ in 0..100 {
+            let line = lock(&line);
+            if line.pending == 0 && line.requests == 0 && line.turn.is_none() {
+                settled = true;
+                break;
+            }
+            drop(line);
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(settled, "a conta da fila volta a zero: {:?}", lock(&line));
+    }
+
+    #[test]
+    fn a_watch_notification_cuts_the_step_output_like_the_flow_result() {
+        let (writer, rx) = Writer::channel();
+        let notification = Notification::Install {
+            event: json!({ "steps": [{ "stdout": "x".repeat(5000), "stderr": "fim" }] }),
+            line: None,
+        };
+        writer.notify_for(&json!(3), &notification, Some(100));
+        let line = next(&rx);
+        let stdout = line["params"]["event"]["steps"][0]["stdout"]
+            .as_str()
+            .unwrap();
+        assert!(stdout.len() < 200, "{stdout}");
+        assert!(stdout.ends_with(&"x".repeat(100)), "{stdout}");
+        assert_eq!(line["params"]["event"]["steps"][0]["stderr"], "fim");
+        writer.notify_for(&json!(3), &notification, None);
+        let line = next(&rx);
+        assert_eq!(
+            line["params"]["event"]["steps"][0]["stdout"]
+                .as_str()
+                .map(str::len),
+            Some(5000)
+        );
+    }
+
+    #[test]
     fn notifications_carry_the_request_id_and_the_type_as_method() {
         let (writer, rx) = Writer::channel();
         writer.notify_for(
@@ -2480,6 +2802,7 @@ mod tests {
             &Notification::Phase {
                 phase: flows::Phase::Build,
             },
+            None,
         );
         let line = next(&rx);
         assert_eq!(line["method"], "phase");

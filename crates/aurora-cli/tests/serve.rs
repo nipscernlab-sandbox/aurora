@@ -137,6 +137,28 @@ impl Client {
         panic!("sem resposta para {id}; notificações: {notifications:?}");
     }
 
+    /// Lê até uma linha que `wanted` aceite e devolve as lidas até ela,
+    /// inclusive. As respostas que chegam no caminho ficam guardadas para
+    /// [`Client::response`].
+    fn until(&self, secs: u64, wanted: impl Fn(&Value) -> bool) -> Vec<Value> {
+        let end = Instant::now() + Duration::from_secs(secs);
+        let mut seen = Vec::new();
+        while Instant::now() < end {
+            let Some(line) = self.next(Duration::from_secs(1)) else {
+                continue;
+            };
+            let found = wanted(&line);
+            if !found && line.get("id").is_some() {
+                self.replies.borrow_mut().push(line.clone());
+            }
+            seen.push(line);
+            if found {
+                return seen;
+            }
+        }
+        panic!("{secs} s sem a linha esperada; chegou: {seen:#?}");
+    }
+
     fn call(&mut self, method: &str, params: Value) -> (Value, Vec<Value>) {
         let id = self.request(method, params);
         self.response(id)
@@ -374,6 +396,16 @@ fn project_methods_create_add_and_report_without_a_bundle() {
     assert_eq!(reply["result"]["module"], "contador", "{reply}");
     let (reply, _) = client.call("history.list", json!({ "project": root }));
     assert_eq!(reply["result"], json!([]));
+    // A chave dos relatórios: o retrato mostra, e desligar duas vezes só
+    // muda na primeira.
+    assert_eq!(status["reports_enabled"], true, "{status}");
+    let off = json!({ "project": root, "enabled": false });
+    let (reply, _) = client.call("history.set_recording", off.clone());
+    assert_eq!(reply["result"], true, "{reply}");
+    let (reply, _) = client.call("history.set_recording", off);
+    assert_eq!(reply["result"], false, "{reply}");
+    let (reply, _) = client.call("project.status", json!({ "project": root }));
+    assert_eq!(reply["result"]["reports_enabled"], false, "{reply}");
     let (reply, _) = client.call(
         "project.remove",
         json!({ "project": root, "files": [file] }),
@@ -475,6 +507,122 @@ fn flows_notify_progress_and_cancel_returns_a_cancelled_outcome() {
     assert_eq!(reply["result"]["found"], true, "{reply}");
     let (code, _) = client.close_and_wait();
     assert_eq!(code, 0);
+}
+
+/// O testbench do contador sem `$finish`: a simulação só para no prazo ou
+/// no cancelamento.
+const ENDLESS: &str = "`timescale 1ns/1ps
+module contador_tb;
+    reg clk = 0, rst = 1, en = 0;
+    wire [3:0] q;
+
+    contador dut (.clk(clk), .rst(rst), .en(en), .q(q));
+
+    initial forever #10;
+endmodule
+";
+
+/// Uma notificação `events` do pedido `id` com o evento `event` do passo
+/// `step`, terminado como `kind`, se dado.
+fn step_event(line: &Value, id: u64, event: &str, step: &str, kind: Option<&str>) -> bool {
+    line["method"] == "events"
+        && line["params"]["id"] == id
+        && line["params"]["events"].as_array().is_some_and(|events| {
+            events.iter().any(|e| {
+                e["event"] == event
+                    && e["step"] == step
+                    && kind.is_none_or(|kind| e["termination"]["kind"] == kind)
+            })
+        })
+}
+
+/// A notificação `watch` do pedido `id` com o evento `event`.
+fn watch_event(line: &Value, id: u64, event: &str) -> bool {
+    line["method"] == "watch"
+        && line["params"]["id"] == id
+        && line["params"]["event"]["event"] == event
+}
+
+#[test]
+fn a_request_of_the_project_goes_before_the_round_of_flow_watch() {
+    let Some(tc) = env_or_skip("AURORA_TEST_BUNDLE") else {
+        return;
+    };
+    let mut client = Client::start(Some(&tc));
+    client.initialize();
+    let (_guard, root) = example("contador");
+    std::fs::write(root.join("rtl/contador_tb.v"), ENDLESS).unwrap();
+    let simulate = json!({ "flow": "simulate", "simulator": "icarus" });
+    let watch = client.request(
+        "flow.watch",
+        json!({
+            "project": root,
+            "request": simulate,
+            "options": { "command": "aurora sim --watch", "run_timeout_s": 3 },
+            "step_output_limit": 1000,
+        }),
+    );
+    client.until(120, |l| {
+        step_event(l, watch, "step_started", "simulate", None)
+    });
+
+    // Uma verificação do mesmo projeto com a rodada simulando: a rodada para,
+    // avisa que espera, e a verificação roda sem achar o projeto travado.
+    let check = client.request(
+        "flow.run",
+        json!({ "project": root, "request": { "flow": "check" } }),
+    );
+    let before = client.until(60, |l| watch_event(l, watch, "blocked"));
+    assert!(
+        before
+            .iter()
+            .any(|l| step_event(l, watch, "step_finished", "simulate", Some("cancelled"))),
+        "{before:#?}"
+    );
+    let blocked = &before.last().unwrap()["params"]["event"];
+    assert_eq!(blocked["run"], 1, "{blocked}");
+    assert_eq!(blocked["operation"], "contador", "{blocked}");
+    let (reply, _) = client.response(check);
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!(reply["result"]["status"], "succeeded", "{reply}");
+
+    // Depois dela, a mesma rodada roda de novo, até o prazo.
+    let after = client.until(120, |l| watch_event(l, watch, "run_finished"));
+    assert!(
+        !after.iter().any(|l| watch_event(l, watch, "run_started")),
+        "a mesma rodada: {after:#?}"
+    );
+    let finished = &after.last().unwrap()["params"]["event"];
+    assert_eq!(finished["run"], 1, "{finished}");
+    assert_eq!(finished["outcome"]["status"], "timed_out", "{finished}");
+
+    // Cancelar encerra o watch, com o resumo.
+    client.notify("$/cancel", json!({ "id": watch }));
+    let (reply, rest) = client.response(watch);
+    assert_eq!(
+        reply["result"],
+        json!({ "runs": 1, "last": "timed_out" }),
+        "{reply}"
+    );
+    assert!(
+        rest.iter().any(|l| watch_event(l, watch, "stopped")),
+        "{rest:#?}"
+    );
+
+    // Com a entrada fechada, ninguém mais pode cancelar um watch: ele para,
+    // responde, e o servidor sai.
+    let second = client.request(
+        "flow.watch",
+        json!({ "project": root, "request": simulate }),
+    );
+    client.until(120, |l| watch_event(l, second, "run_started"));
+    let (code, rest) = client.close_and_wait();
+    assert_eq!(code, 0);
+    let reply = rest
+        .iter()
+        .find(|l| l["id"] == second)
+        .unwrap_or_else(|| panic!("a resposta do watch: {rest:#?}"));
+    assert_eq!(reply["result"]["runs"], 1, "{reply}");
 }
 
 #[test]

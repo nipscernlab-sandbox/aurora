@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReportRecordingReport",
+  "description": "`aurora report on` e `aurora report off`: a chave do projeto.",
+  "type": "object",
+  "properties": {
+    "enabled": {
+      "description": "Os fluxos gravam relatório neste projeto, agora.",
+      "type": "boolean"
+    },
+    "changed": {
+      "description": "A chave mudou; `false` se já estava assim.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "enabled",
+    "changed"
+  ]
+}

@@ -64,7 +64,15 @@ fn program(
     let request = FlowRequest::FpgaProgram {
         cable: cable.map(str::to_owned),
     };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        None,
+    )?;
     out.json(&outcome.fpga_program.expect("a gravação rodou"))?;
     Ok(outcome.succeeded)
 }
@@ -84,6 +92,7 @@ fn build(cli: &Cli, out: &Output, control: &Control) -> anyhow::Result<bool> {
         started,
         &printer,
         control,
+        None,
     )?;
     if let Some(fpga) = outcome.fpga.as_ref().filter(|f| f.bitstream.is_some()) {
         let board = fpga::board(&fpga.board)?;

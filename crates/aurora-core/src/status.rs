@@ -63,6 +63,9 @@ pub struct ProjectStatus {
     /// O que está estranho no `.spf` sem impedir de abrir
     /// ([`Project::issues`]).
     pub issues: Vec<ProjectIssue>,
+    /// Os fluxos gravam relatório neste projeto: a chave do histórico
+    /// ([`history::recording`](crate::history::recording)).
+    pub reports_enabled: bool,
 }
 
 /// Um processador, com o que uma interface precisa saber dele além do
@@ -236,6 +239,7 @@ impl Project {
                 .ok()
                 .filter(|w| w.is_file()),
             issues: self.issues(),
+            reports_enabled: crate::history::recording(self),
         }
     }
 }
