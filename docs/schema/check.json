@@ -9,7 +9,7 @@
       "$ref": "#/$defs/CheckResult"
     },
     "report": {
-      "description": "O relatório gravado no histórico do projeto (`run-000042`), para\n`aurora report show`; `null` se nada rodou ou se não pôde ser gravado.",
+      "description": "O relatório gravado no histórico do projeto (`run-000042`), para\n`aurora report show`; `null` se nada rodou, se não pôde ser gravado\nou se a rodada não grava (`--no-report`, `aurora report off`).",
       "type": [
         "string",
         "null"

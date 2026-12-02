@@ -85,6 +85,10 @@
       "items": {
         "$ref": "#/$defs/ProjectIssue"
       }
+    },
+    "reports_enabled": {
+      "description": "Os fluxos gravam relatório neste projeto (`aurora report on` e\n`aurora report off`).",
+      "type": "boolean"
     }
   },
   "required": [
@@ -100,7 +104,8 @@
     "unregistered",
     "here",
     "processors",
-    "issues"
+    "issues",
+    "reports_enabled"
   ],
   "$defs": {
     "ProjectFile": {

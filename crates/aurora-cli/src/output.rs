@@ -16,6 +16,7 @@ use std::time::Duration;
 
 use anstream::println;
 use anstyle::{AnsiColor, Style};
+use aurora_core::flows::NotRecorded;
 use aurora_core::fpga::{FpgaBuildResult, FpgaProgramResult, ResourceUsage};
 use aurora_core::history::{
     Availability, MetricComparison, RunComparison, RunMetadata, RunSummary,
@@ -40,7 +41,7 @@ pub(crate) const BOLD: Style = Style::new().bold();
 
 /// Quantos valores de uma porta de saída cabem numa linha de texto; o resto
 /// fica no arquivo (e no JSON, que traz todos).
-const SHOWN_VALUES: usize = 32;
+pub(crate) const SHOWN_VALUES: usize = 32;
 
 /// Para quem a saída é escrita.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -85,6 +86,11 @@ impl Output {
     /// Saída em texto, para gente.
     pub fn is_text(&self) -> bool {
         !self.json
+    }
+
+    /// `--events`: um objeto JSON por linha.
+    pub fn is_events(&self) -> bool {
+        self.events
     }
 
     /// O `Control` das operações: cancela com `cancel` e mostra o que as
@@ -569,6 +575,36 @@ impl Output {
         self.warning(&format!("Report not saved: {error}"));
     }
 
+    /// A operação rodou sem gravar relatório, de propósito. Com
+    /// `--no-report` foi o usuário que pediu, e nada é dito.
+    pub fn not_recorded(&self, reason: NotRecorded) {
+        if self.json || reason != NotRecorded::Off {
+            return;
+        }
+        println!(
+            "{}",
+            paint(DIM, "Report not saved: reports are off (aurora report on)")
+        );
+    }
+
+    /// `aurora report on` e `aurora report off`.
+    pub fn recording(&self, enabled: bool, changed: bool) {
+        if self.json {
+            return;
+        }
+        match (enabled, changed) {
+            (true, true) => {
+                println!("Reports on: build, check, sim and synth store one again")
+            }
+            (true, false) => println!("Reports are already on"),
+            (false, true) => {
+                println!("Reports off: runs in this project no longer store one");
+                self.next("The stored reports stay; aurora report on turns them back on");
+            }
+            (false, false) => println!("Reports are already off"),
+        }
+    }
+
     /// `aurora report` e `aurora report show`: o `report.txt`, sem mudança.
     pub fn report_text(&self, text: &str) {
         if !self.json {
@@ -576,17 +612,22 @@ impl Output {
         }
     }
 
-    /// `aurora report list`.
-    pub fn report_list(&self, reports: &[RunSummary]) {
+    /// `aurora report list`; `recording`, a chave do projeto.
+    pub fn report_list(&self, reports: &[RunSummary], recording: bool) {
         if self.json {
             return;
         }
+        if !recording {
+            println!(
+                "{}",
+                paint(WARNING, "Reports are off in this project: aurora report on")
+            );
+        }
         if reports.is_empty() {
             println!("No reports yet");
-            println!(
-                "  {}",
-                paint(DIM, "aurora build, check, sim and synth each store one")
-            );
+            if recording {
+                self.next("aurora build, check, sim and synth each store one");
+            }
             return;
         }
         println!(
@@ -687,16 +728,10 @@ impl Output {
         if self.json {
             return;
         }
-        let detail = format!(
-            "{}, {} MHz, {} clocks",
-            language_name(result.language),
-            result.frequency_mhz,
-            result.clocks
-        );
         let planned = aurora_core::build_steps(result.language);
         self.summary(Summary {
             title: &format!("Build of {}", result.processor),
-            detail: &detail,
+            detail: &build_detail(result),
             status: result.status,
             failed_step: result.failed_step,
             steps: &result.steps,
@@ -722,36 +757,7 @@ impl Output {
         if self.json {
             return;
         }
-        let (detail, planned): (&str, &[(Step, Tool)]) = match result.simulator {
-            Simulator::Verilator => (
-                "Verilator",
-                &[
-                    (Step::Verilate, Tool::Verilator),
-                    (Step::Simulate, Tool::Verilator),
-                ],
-            ),
-            Simulator::Ghdl => (
-                "GHDL",
-                &[
-                    (Step::Analyze, Tool::Ghdl),
-                    (Step::Elaborate, Tool::Ghdl),
-                    (Step::Simulate, Tool::Ghdl),
-                ],
-            ),
-            _ => (
-                "Icarus",
-                &[
-                    (Step::Elaborate, Tool::Iverilog),
-                    (Step::Simulate, Tool::Vvp),
-                ],
-            ),
-        };
-        // A simulação rápida diz que é, porque não deixa onda.
-        let title = if result.fast {
-            format!("Fast simulation of {}", result.top)
-        } else {
-            format!("Simulation of {}", result.top)
-        };
+        let (title, detail, planned) = simulation_heading(result);
         self.summary(Summary {
             title: &title,
             detail,
@@ -838,34 +844,10 @@ impl Output {
         if self.json {
             return;
         }
-        let title = match result.targets.as_slice() {
-            [] => "Check".to_owned(),
-            few if few.len() <= TITLE_TARGETS => format!("Check of {}", few.join(", ")),
-            many => format!(
-                "Check of {} roots: {} and {} more",
-                many.len(),
-                many[..TITLE_TARGETS].join(", "),
-                many.len() - TITLE_TARGETS
-            ),
-        };
-        // Os comandos que rodaram: o Icarus e o GHDL conforme a linguagem;
-        // sem o Verilator o lint não roda, e o título não diz que rodou.
-        let ran = |tool: Tool| result.steps.iter().any(|s| s.tool == tool);
-        let mut commands = Vec::new();
-        if ran(Tool::Iverilog) {
-            commands.push("iverilog -tnull");
-        }
-        if ran(Tool::Ghdl) {
-            commands.push("ghdl -m");
-        }
-        if lint && result.steps.iter().any(|s| s.step == Step::Lint) {
-            commands.push("verilator --lint-only");
-        }
-        let detail = commands.join(", ");
-        let detail = detail.as_str();
+        let (title, detail) = check_heading(result, lint);
         self.summary(Summary {
             title: &title,
-            detail,
+            detail: &detail,
             status: result.status,
             failed_step: result.failed_step,
             steps: &result.steps,
@@ -1352,11 +1334,15 @@ impl Output {
                     })
                     .collect(),
                 issues: status.issues.clone(),
+                reports_enabled: status.reports_enabled,
             });
         }
         let root = &status.root;
         println!("{} {}", paint(BOLD, "Project"), status.name);
         println!("  {}", status.spf);
+        if !status.reports_enabled {
+            println!("  {}", paint(DIM, "Reports are off: aurora report on"));
+        }
         for issue in &status.issues {
             println!(
                 "  {}",
@@ -1593,7 +1579,7 @@ fn step_name(step: Step) -> String {
 }
 
 /// `850 ms`, `1.23 s`.
-fn duration(ms: u64) -> String {
+pub(crate) fn duration(ms: u64) -> String {
     if ms < 1000 {
         format!("{ms} ms")
     } else {
@@ -1707,7 +1693,7 @@ fn hint(error: &AuroraError) -> Option<String> {
 
 /// A dica de um erro que chegou como [`aurora_core::ErrorInfo`] (o de um fluxo
 /// do core): pelo código e pelos campos em `data`, as mesmas de [`hint`].
-fn hint_for_info(info: &aurora_core::ErrorInfo) -> Option<String> {
+pub(crate) fn hint_for_info(info: &aurora_core::ErrorInfo) -> Option<String> {
     let data = info.data.as_ref();
     let field = |name: &str| data.and_then(|d| d.get(name)).and_then(|v| v.as_str());
     Some(match info.code.as_str() {
@@ -1744,7 +1730,7 @@ fn short_id(id: &str) -> String {
         .to_owned()
 }
 
-fn status_word(status: Status) -> &'static str {
+pub(crate) fn status_word(status: Status) -> &'static str {
     match status {
         Status::Succeeded => "PASS",
         Status::Failed => "FAIL",
@@ -2101,18 +2087,93 @@ fn language_name(language: Language) -> &'static str {
     }
 }
 
+/// O detalhe do título de um build: `C±, 100 MHz, 1000 clocks`.
+pub(crate) fn build_detail(result: &BuildResult) -> String {
+    format!(
+        "{}, {} MHz, {} clocks",
+        language_name(result.language),
+        result.frequency_mhz,
+        result.clocks
+    )
+}
+
+/// O título de uma simulação, o simulador e os passos que ela roda. A
+/// simulação rápida diz que é, porque não deixa onda.
+pub(crate) fn simulation_heading(
+    result: &SimulationResult,
+) -> (String, &'static str, &'static [(Step, Tool)]) {
+    let (detail, planned): (&str, &[(Step, Tool)]) = match result.simulator {
+        Simulator::Verilator => (
+            "Verilator",
+            &[
+                (Step::Verilate, Tool::Verilator),
+                (Step::Simulate, Tool::Verilator),
+            ],
+        ),
+        Simulator::Ghdl => (
+            "GHDL",
+            &[
+                (Step::Analyze, Tool::Ghdl),
+                (Step::Elaborate, Tool::Ghdl),
+                (Step::Simulate, Tool::Ghdl),
+            ],
+        ),
+        _ => (
+            "Icarus",
+            &[
+                (Step::Elaborate, Tool::Iverilog),
+                (Step::Simulate, Tool::Vvp),
+            ],
+        ),
+    };
+    let title = if result.fast {
+        format!("Fast simulation of {}", result.top)
+    } else {
+        format!("Simulation of {}", result.top)
+    };
+    (title, detail, planned)
+}
+
+/// O título de uma verificação, com as raízes, e os comandos que rodaram:
+/// o Icarus e o GHDL conforme a linguagem; sem o Verilator o lint não roda,
+/// e o título não diz que rodou.
+pub(crate) fn check_heading(result: &CheckResult, lint: bool) -> (String, String) {
+    let title = match result.targets.as_slice() {
+        [] => "Check".to_owned(),
+        few if few.len() <= TITLE_TARGETS => format!("Check of {}", few.join(", ")),
+        many => format!(
+            "Check of {} roots: {} and {} more",
+            many.len(),
+            many[..TITLE_TARGETS].join(", "),
+            many.len() - TITLE_TARGETS
+        ),
+    };
+    let ran = |tool: Tool| result.steps.iter().any(|s| s.tool == tool);
+    let mut commands = Vec::new();
+    if ran(Tool::Iverilog) {
+        commands.push("iverilog -tnull");
+    }
+    if ran(Tool::Ghdl) {
+        commands.push("ghdl -m");
+    }
+    if lint && result.steps.iter().any(|s| s.step == Step::Lint) {
+        commands.push("verilator --lint-only");
+    }
+    (title, commands.join(", "))
+}
+
 /// Quantas instâncias há abaixo de `node`, em qualquer profundidade.
 fn descendants(node: &ModuleInstance) -> usize {
     node.children.iter().map(|c| 1 + descendants(c)).sum()
 }
 
-fn relative<'a>(path: &'a Utf8Path, root: &Utf8Path) -> &'a Utf8Path {
+pub(crate) fn relative<'a>(path: &'a Utf8Path, root: &Utf8Path) -> &'a Utf8Path {
     path.strip_prefix(root).unwrap_or(path)
 }
 
 /// Como a operação terminou, numa frase: `finished in 0.09 s`, `failed
 /// after 0.04 s: iverilog exited with code 2`.
-fn headline(
+pub(crate) fn headline(
     status: Status,
     failed_step: Option<Step>,
     steps: &[StepReport],
@@ -2229,7 +2290,7 @@ fn live_text(event: &Event, verbose: bool, progress: Option<&Progress>) {
 
 /// `arquivo:linha[:coluna]: error: mensagem`, o formato que editores e
 /// terminais transformam em link.
-fn format_diagnostic(d: &Diagnostic) -> String {
+pub(crate) fn format_diagnostic(d: &Diagnostic) -> String {
     let severity = match d.severity {
         Severity::Error => paint(ERROR, "error"),
         Severity::Warning => paint(WARNING, "warning"),

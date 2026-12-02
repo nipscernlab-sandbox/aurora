@@ -2063,6 +2063,73 @@ fn report_without_history_explains_itself() {
         .code(2);
 }
 
+#[test]
+fn report_off_and_on_switch_recording_in_the_project() {
+    let (_guard, root) = new_project("p");
+    let off = root.join(".aurora8/reports/recording-off");
+    let switch = json(aurora_in(&root).args(["--json", "report", "off"]), 0);
+    assert_eq!(
+        switch,
+        serde_json::json!({ "enabled": false, "changed": true })
+    );
+    assert!(off.is_file());
+    let text = stdout(aurora_in(&root).args(["report", "off"]), 0);
+    assert!(text.contains("Reports are already off"), "{text}");
+
+    // A chave aparece na lista e no status.
+    let list = json(aurora_in(&root).args(["--json", "report", "list"]), 0);
+    assert_eq!(list["recording"], false);
+    let text = stdout(aurora_in(&root).args(["report", "list"]), 0);
+    assert!(
+        text.contains("Reports are off in this project: aurora report on"),
+        "{text}"
+    );
+    let status = json(aurora_in(&root).args(["--json", "status"]), 0);
+    assert_eq!(status["reports_enabled"], false);
+    let text = stdout(aurora_in(&root).arg("status"), 0);
+    assert!(text.contains("Reports are off: aurora report on"), "{text}");
+
+    let text = stdout(aurora_in(&root).args(["report", "on"]), 0);
+    assert!(text.contains("Reports on"), "{text}");
+    assert!(!off.exists());
+    let list = json(aurora_in(&root).args(["--json", "report", "list"]), 0);
+    assert_eq!(list["recording"], true);
+    let switch = json(aurora_in(&root).args(["--json", "report", "on"]), 0);
+    assert_eq!(switch["changed"], false);
+}
+
+#[test]
+fn runs_store_no_report_with_no_report_or_with_reports_off() {
+    let Some(tc) = env_or_skip("AURORA_TEST_BUNDLE") else {
+        return;
+    };
+    let (_guard, root) = example("contador");
+    let check = |args: &[&str]| {
+        let mut cmd = aurora_in(&root);
+        cmd.args(args).env("AURORA_TOOLCHAIN", &tc);
+        cmd
+    };
+
+    let run = json(&mut check(&["--json", "check", "--no-report"]), 0);
+    assert!(run["report"].is_null(), "{run}");
+    // Pedido pelo usuário: nada é dito.
+    let text = stdout(&mut check(&["check", "--no-report"]), 0);
+    assert!(!text.contains("Report"), "{text}");
+
+    stdout(aurora_in(&root).args(["report", "off"]), 0);
+    let run = json(&mut check(&["--json", "check"]), 0);
+    assert!(run["report"].is_null(), "{run}");
+    let text = stdout(&mut check(&["check"]), 0);
+    assert!(
+        text.contains("Report not saved: reports are off (aurora report on)"),
+        "{text}"
+    );
+
+    stdout(aurora_in(&root).args(["report", "on"]), 0);
+    let run = json(&mut check(&["--json", "check"]), 0);
+    assert_eq!(run["report"], "run-000001", "o primeiro gravado");
+}
+
 /// Relatórios de mentira: `clean` não lê o conteúdo.
 fn fake_reports(root: &Utf8Path, numbers: &[u32]) {
     for n in numbers {

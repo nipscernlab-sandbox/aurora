@@ -120,6 +120,10 @@
           "$ref": "#/$defs/FlowOutcome"
         },
         {
+          "description": "`flow.watch`.",
+          "$ref": "#/$defs/WatchSummary"
+        },
+        {
           "description": "`wave.open`.",
           "$ref": "#/$defs/WaveOpened"
         },
@@ -132,7 +136,7 @@
           "$ref": "#/$defs/WaveChoiceOutcome"
         },
         {
-          "description": "`wave.reset_layout`.",
+          "description": "`wave.reset_layout`, `history.set_recording`, `github.logout`.",
           "type": "boolean"
         },
         {
@@ -455,6 +459,10 @@
           "items": {
             "$ref": "#/$defs/ProjectIssue"
           }
+        },
+        "reports_enabled": {
+          "description": "Os fluxos gravam relatório neste projeto: a chave do histórico\n([`history::recording`](crate::history::recording)).",
+          "type": "boolean"
         }
       },
       "required": [
@@ -473,7 +481,8 @@
         "processors",
         "waveform",
         "top_candidates",
-        "issues"
+        "issues",
+        "reports_enabled"
       ]
     },
     "ProjectFile": {
@@ -2955,7 +2964,7 @@
           ]
         },
         "report": {
-          "description": "O relatório gravado no histórico (`run-000042`).",
+          "description": "O relatório gravado no histórico (`run-000042`). Vazio também quando\na rodada não grava ([`FlowOptions::report`] e a chave do projeto),\nsem `report_error`.",
           "type": [
             "string",
             "null"
@@ -4308,6 +4317,33 @@
         "steps",
         "diagnostics",
         "duration_ms"
+      ]
+    },
+    "WatchSummary": {
+      "description": "O fim do watch.",
+      "type": "object",
+      "properties": {
+        "runs": {
+          "description": "Quantas rodadas começaram.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "last": {
+          "description": "Como terminou a última rodada que foi até o fim\n([`WatchEvent::RunFinished`]); vazio se nenhuma foi.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Status"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "runs",
+        "last"
       ]
     },
     "WaveSignals": {
@@ -8242,6 +8278,24 @@
           ]
         },
         {
+          "description": "Um evento do `flow.watch` ([`crate::watch`]): rodadas, fases,\nresultados.",
+          "type": "object",
+          "properties": {
+            "event": {
+              "description": "O evento.",
+              "$ref": "#/$defs/WatchEvent"
+            },
+            "type": {
+              "type": "string",
+              "const": "watch"
+            }
+          },
+          "required": [
+            "type",
+            "event"
+          ]
+        },
+        {
           "description": "Progresso de uma instalação ou atualização da AURORA (o evento do\ninstalador, serializado por ele; o core não conhece o tipo).",
           "type": "object",
           "properties": {
@@ -8541,6 +8595,251 @@
         "width",
         "height",
         "png"
+      ]
+    },
+    "WatchEvent": {
+      "description": "O que o watch diz enquanto roda, na ordem em que acontece. Em JSON, com o\ntipo em `event`, como os [`Event`]s das ferramentas, e sem nome repetido\nentre os dois: `{\"event\": \"run_started\", \"run\": 2, \"trigger\": [\"...\"]}`.\nToda rodada que começa ([`WatchEvent::RunStarted`]) termina com\n[`WatchEvent::RunFinished`], [`WatchEvent::RunCancelled`] ou\n[`WatchEvent::RunError`].",
+      "oneOf": [
+        {
+          "description": "Os arquivos vigiados: no começo, e de novo depois de uma rodada que\nmudou a lista (um arquivo registrado no `.spf`, um fonte criado).",
+          "type": "object",
+          "properties": {
+            "inputs": {
+              "description": "Os arquivos, em ordem; um registrado no `.spf` entra mesmo que\nainda não exista.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "event": {
+              "type": "string",
+              "const": "watching"
+            }
+          },
+          "required": [
+            "event",
+            "inputs"
+          ]
+        },
+        {
+          "description": "Arquivos vigiados que mudaram, foram criados ou foram apagados.",
+          "type": "object",
+          "properties": {
+            "paths": {
+              "description": "Os arquivos, em ordem.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "event": {
+              "type": "string",
+              "const": "changed"
+            }
+          },
+          "required": [
+            "event",
+            "paths"
+          ]
+        },
+        {
+          "description": "Uma rodada começou.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "O número da rodada, a partir de 1.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "trigger": {
+              "description": "O que mudou desde a rodada anterior; vazio na primeira, que roda\nao começar.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "event": {
+              "type": "string",
+              "const": "run_started"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "trigger"
+          ]
+        },
+        {
+          "description": "Uma fase da rodada começou ([`Progress::Phase`]). Vem uma vez por fase\nem cada rodada, mesmo quando o projeto ocupado a faz recomeçar.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "phase": {
+              "description": "A fase.",
+              "$ref": "#/$defs/Phase"
+            },
+            "event": {
+              "type": "string",
+              "const": "phase"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "phase"
+          ]
+        },
+        {
+          "description": "Um processador da rodada terminou de compilar ([`Progress::Built`]).",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "result": {
+              "description": "O resultado.",
+              "$ref": "#/$defs/BuildResult"
+            },
+            "event": {
+              "type": "string",
+              "const": "built"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "result"
+          ]
+        },
+        {
+          "description": "O projeto está ocupado e a rodada espera: pela trava de outra\noperação da AURORA, deste ou de outro processo, tentando de novo a\ncada segundo; ou, na fila de um servidor ([`run_queued`]), por um\npedido na frente dela, e roda quando ele acabar. Vem uma vez por\nrodada.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "operation": {
+              "description": "O nome da trava ocupada, como em `operation_in_progress` (o\nprocessador ou o projeto); na fila, o do projeto.",
+              "type": "string"
+            },
+            "event": {
+              "type": "string",
+              "const": "blocked"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "operation"
+          ]
+        },
+        {
+          "description": "A rodada foi até o fim; `outcome.status` diz como (`succeeded`,\n`failed`, `timed_out`).",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "outcome": {
+              "description": "O resultado do fluxo.",
+              "$ref": "#/$defs/FlowOutcome"
+            },
+            "event": {
+              "type": "string",
+              "const": "run_finished"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "outcome"
+          ]
+        },
+        {
+          "description": "A rodada foi cancelada: por uma gravação, e outra rodada vem logo, ou\npelo fim do watch.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "event": {
+              "type": "string",
+              "const": "run_cancelled"
+            }
+          },
+          "required": [
+            "event",
+            "run"
+          ]
+        },
+        {
+          "description": "A AURORA não conseguiu rodar a rodada (um `.spf` inválido no meio da\nedição, um componente que falta); o watch volta a esperar, menos\nquando o projeto sumiu, e aí vem [`WatchEvent::Stopped`] com o mesmo\nerro.",
+          "type": "object",
+          "properties": {
+            "run": {
+              "description": "A rodada.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "error": {
+              "description": "O erro.",
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            "event": {
+              "type": "string",
+              "const": "run_error"
+            }
+          },
+          "required": [
+            "event",
+            "run",
+            "error"
+          ]
+        },
+        {
+          "description": "O watch terminou. É sempre o último evento. Um erro antes de começar\n(um pedido que o watch não roda, um projeto que não abre) volta de\n[`run`] sem evento nenhum.",
+          "type": "object",
+          "properties": {
+            "error": {
+              "description": "Por que terminou sem ser pedido: o projeto sumiu. Vazio quando o\n[`Control`] cancelou.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ErrorInfo"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "event": {
+              "type": "string",
+              "const": "stopped"
+            }
+          },
+          "required": [
+            "event",
+            "error"
+          ]
+        }
       ]
     },
     "ShutdownReason": {

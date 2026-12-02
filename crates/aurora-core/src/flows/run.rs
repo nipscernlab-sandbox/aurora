@@ -6,8 +6,8 @@ use std::time::{Duration, SystemTime};
 use camino::Utf8PathBuf;
 
 use super::{
-    FlowOptions, FlowOutcome, FlowRequest, LayoutPolicy, Phase, PortValues, Progress, ProgressFn,
-    WavePolicy, WaveRequest, WaveSource,
+    FlowOptions, FlowOutcome, FlowRequest, LayoutPolicy, NotRecorded, Phase, PortValues, Progress,
+    ProgressFn, WavePolicy, WaveRequest, WaveSource,
 };
 use crate::fpga::{self, FpgaConfig};
 use crate::history::{self, Operation};
@@ -81,7 +81,18 @@ impl Flow<'_> {
 
     /// Grava a operação no histórico e devolve o relatório, ou o motivo de
     /// não ter gravado. Uma falha ao gravar não muda o resultado do fluxo.
+    /// Não grava nada quando a rodada pede ([`FlowOptions::report`]) ou,
+    /// sem pedido, quando a chave do projeto está desligada.
     fn record(&self, project: &Project, operation: &Operation<'_>) -> Recorded {
+        let skip = match self.options.report {
+            Some(true) => None,
+            Some(false) => Some(NotRecorded::Asked),
+            None => (!history::recording(project)).then_some(NotRecorded::Off),
+        };
+        if let Some(reason) = skip {
+            self.say(Progress::NotRecorded(reason));
+            return (None, None);
+        }
         match history::record(project, self.toolchain, operation) {
             Ok(record) => {
                 self.say(Progress::Recorded(&record.id));

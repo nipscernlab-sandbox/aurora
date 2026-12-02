@@ -340,12 +340,18 @@ pub struct FlowOptions {
     /// de clocks escrevia 4 milhões deles, 30 MiB de JSON.
     #[serde(default)]
     pub port_values_limit: Option<usize>,
+    /// Se esta rodada grava relatório no histórico: `None` segue a chave do
+    /// projeto ([`history::recording`](crate::history::recording));
+    /// `Some(false)` não grava, como o `--no-report` da CLI; `Some(true)`
+    /// grava mesmo com a chave desligada.
+    #[serde(default)]
+    pub report: Option<bool>,
 }
 
 impl FlowOptions {
     /// As opções de um cliente que abre a onda em janela e o RTL viewer no
-    /// navegador, com o comando `command`, e recebe todos os valores das
-    /// portas.
+    /// navegador, com o comando `command`, recebe todos os valores das
+    /// portas e grava o relatório conforme a chave do projeto.
     pub fn new(command: impl Into<String>) -> Self {
         FlowOptions {
             command: command.into(),
@@ -353,6 +359,7 @@ impl FlowOptions {
             wave: WavePolicy::Window,
             viewer_opener: None,
             port_values_limit: None,
+            report: None,
         }
     }
 }
@@ -452,6 +459,9 @@ pub enum Progress<'a> {
     Recorded(&'a str),
     /// O relatório não pôde ser gravado; o fluxo vale do mesmo jeito.
     ReportNotSaved(&'a AuroraError),
+    /// O relatório não foi gravado de propósito, pelo motivo dito. Vem no
+    /// lugar de [`Progress::Recorded`].
+    NotRecorded(NotRecorded),
     /// A onda abriu no surfer-aurora.
     WaveOpened(&'a WaveOpened),
     /// O HTML do RTL viewer foi gravado (e aberto, sem `opener`).
@@ -461,6 +471,18 @@ pub enum Progress<'a> {
         /// Quem o abre no lugar do navegador, se alguém.
         opener: Option<&'a str>,
     },
+}
+
+/// Por que uma rodada não gravou relatório ([`Progress::NotRecorded`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotRecorded {
+    /// A chave do projeto está desligada
+    /// ([`history::recording`](crate::history::recording), o `aurora report
+    /// off`).
+    Off,
+    /// A rodada pediu para não gravar ([`FlowOptions::report`], o
+    /// `--no-report` da CLI).
+    Asked,
 }
 
 /// A função de progresso de um fluxo.
@@ -517,7 +539,9 @@ pub struct FlowOutcome {
     pub wave: Option<WaveOpened>,
     /// Por que a onda não abriu (a simulação vale).
     pub wave_error: Option<ErrorInfo>,
-    /// O relatório gravado no histórico (`run-000042`).
+    /// O relatório gravado no histórico (`run-000042`). Vazio também quando
+    /// a rodada não grava ([`FlowOptions::report`] e a chave do projeto),
+    /// sem `report_error`.
     pub report: Option<String>,
     /// Por que o relatório não foi gravado (o fluxo não falha por isso).
     pub report_error: Option<String>,

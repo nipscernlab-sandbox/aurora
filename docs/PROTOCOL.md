@@ -33,6 +33,7 @@ Um pedido é uma linha: `{"jsonrpc": "2.0", "id": 1, "method": "project.status",
 | [`processor.outputs`](#metodo-processor-outputs) | lista de `integer` | Os valores de uma porta de saída da última simulação do processador. |
 | [`processor.defaults`](#metodo-processor-defaults) | [`NewProcessor`](#tipo-newprocessor) | Os padrões de um processador novo (os da AURORA), para um formulário começar preenchido. |
 | [`flow.run`](#metodo-flow-run) | [`FlowOutcome`](#tipo-flowoutcome) | Roda um fluxo ([`FlowRequest`](#tipo-flowrequest)). |
+| [`flow.watch`](#metodo-flow-watch) | [`WatchSummary`](#tipo-watchsummary) | Roda um fluxo de novo a cada gravação dos arquivos que ele lê, até `$/cancel`: compilar, verificar ou simular, sem abrir a onda (o modo watch, `aurora_core::watch`). |
 | [`flow.command`](#metodo-flow-command) | `string` | O comando equivalente de um fluxo, como a CLI o escreveria e como ele vai para o histórico (`aurora-ide sim -p soma`), para uma interface mostrar antes de rodar. |
 | [`wave.open`](#metodo-wave-open) | [`WaveOpened`](#tipo-waveopened) | Abre uma onda no surfer-aurora. |
 | [`wave.signals`](#metodo-wave-signals) | [`WaveSignals`](#tipo-wavesignals) | A árvore de sinais do testbench do projeto, com a escolha gravada. |
@@ -46,6 +47,7 @@ Um pedido é uma linha: `{"jsonrpc": "2.0", "id": 1, "method": "project.status",
 | [`history.compare`](#metodo-history-compare) | [`RunComparison`](#tipo-runcomparison) | Compara dois relatórios. |
 | [`history.plan_cleanup`](#metodo-history-plan-cleanup) | lista de `string` | Quais relatórios uma limpeza apagaria, sem apagar. |
 | [`history.clean`](#metodo-history-clean) | [`CleanOutcome`](#tipo-cleanoutcome) | Apaga exatamente estes relatórios. |
+| [`history.set_recording`](#metodo-history-set-recording) | `boolean` | Liga ou desliga a gravação de relatórios no projeto: a chave que os fluxos seguem quando o pedido não diz (`FlowOptions::report`), e que `ProjectStatus::reports_enabled` mostra. |
 | [`toolchain.info`](#metodo-toolchain-info) | [`ToolchainInfo`](#tipo-toolchaininfo) | O bundle e as ferramentas. |
 | [`toolchain.verify`](#metodo-toolchain-verify) | lista de [`FileMismatch`](#tipo-filemismatch) | Confere o SHA-256 dos executáveis. |
 | [`experimental.list`](#metodo-experimental-list) | [`ExperimentalInfo`](#tipo-experimentalinfo) | Os recursos experimentais e se estão ligados. |
@@ -362,6 +364,28 @@ Roda um fluxo ([`FlowRequest`](#tipo-flowrequest)). Enquanto roda, as notificaç
 
 Resultado: [`FlowOutcome`](#tipo-flowoutcome).
 
+<a id="metodo-flow-watch"></a>
+
+#### `flow.watch`
+
+Roda um fluxo de novo a cada gravação dos arquivos que ele lê, até
+`$/cancel`: compilar, verificar ou simular, sem abrir a onda (o modo
+watch, `aurora_core::watch`). Roda numa thread própria, e cada rodada
+entra na fila do projeto como um `flow.run`, mas cede a vez: um pedido
+do mesmo projeto que chega com ela rodando passa na frente, e ela roda
+de novo depois dele. Enquanto roda, a notificação `watch`, com o
+evento em `event`, e `events` com o começo e o fim de cada passo (e as
+linhas, com `options.output`); no fim, o [`WatchSummary`](#tipo-watchsummary).
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `project` | `string` | sim | O projeto. |
+| `request` | [`FlowRequest`](#tipo-flowrequest) | sim | O fluxo: `build`, `check` ou `simulate`. |
+| `options` | [`WatchOptions`](#tipo-watchoptions) \| `null` | não (padrão: `null`) | As opções do watch; sem elas, as padrão, com o comando da CLI equivalente (`aurora sim -p soma --fast --watch`). |
+| `step_output_limit` | `integer` \| `null` | não (padrão: `null`) | Quantos bytes do `stdout` e do `stderr` de cada passo vão no resultado de cada rodada (`run_finished`), do fim; sem isso, tudo. |
+
+Resultado: [`WatchSummary`](#tipo-watchsummary).
+
 <a id="metodo-flow-command"></a>
 
 #### `flow.command`
@@ -543,6 +567,22 @@ Apaga exatamente estes relatórios. Resposta: [`CleanOutcome`](#tipo-cleanoutcom
 | `ids` | lista de `string` | sim | Os identificadores (do plano). |
 
 Resultado: [`CleanOutcome`](#tipo-cleanoutcome).
+
+<a id="metodo-history-set-recording"></a>
+
+#### `history.set_recording`
+
+Liga ou desliga a gravação de relatórios no projeto: a chave que os
+fluxos seguem quando o pedido não diz (`FlowOptions::report`), e
+que `ProjectStatus::reports_enabled` mostra. Os relatórios gravados
+ficam. Resposta: `true` se a chave mudou, `false` se já estava assim.
+
+| Parâmetro | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `project` | `string` | sim | O projeto. |
+| `enabled` | `boolean` | sim | Gravar. |
+
+Resultado: `boolean`.
 
 ### `toolchain.*`
 
@@ -1243,6 +1283,15 @@ contadas.
 |---|---|---|---|
 | `lines` | lista de `string` | sim | As linhas, na ordem. |
 | `omitted` | `integer` | sim | Quantas ficaram de fora deste lote, depois de `lines`. |
+
+### `watch`
+
+Um evento do `flow.watch` (`crate::watch`): rodadas, fases,
+resultados.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `event` | [`WatchEvent`](#tipo-watchevent) | sim | O evento. |
 
 ### `install`
 
@@ -2338,6 +2387,7 @@ O que é da interface, não do fluxo.
 | `wave` | [`WavePolicy`](#tipo-wavepolicy) | não (padrão: `"window"`) | Como abrir a onda quando o pedido tem `open_wave`. |
 | `viewer_opener` | `string` \| `null` | não (padrão: `null`) | Quem abre o RTL viewer do `synth --open`: `None` abre no navegador do sistema; `Some(nome)` só grava o HTML, para quem chamou abrir (o `AURORA_OPENER=vscode` do terminal da extensão do VS Code). |
 | `port_values_limit` | `integer` \| `null` | não (padrão: `null`) | Quantos valores de cada porta de saída o resultado leva (`FlowOutcome::outputs`): `None`, todos, como a CLI grava no `sim.json`; `Some(n)`, só os `n` primeiros, e `PortValues::count` diz quantos a porta tem. A simulação rápida da AURORA IDE pede 0, porque não mostra os valores: um processador simulado por 25 milhões de clocks escrevia 4 milhões deles, 30 MiB de JSON. |
+| `report` | `boolean` \| `null` | não (padrão: `null`) | Se esta rodada grava relatório no histórico: `None` segue a chave do projeto (`history::recording`); `Some(false)` não grava, como o `--no-report` da CLI; `Some(true)` grava mesmo com a chave desligada. |
 
 <a id="tipo-flowoutcome"></a>
 
@@ -2367,7 +2417,7 @@ ou vazios.
 | `rtl_viewer_error` | [`ErrorInfo`](#tipo-errorinfo) \| `null` | sim | Por que o RTL viewer não saiu (a síntese vale). |
 | `wave` | [`WaveOpened`](#tipo-waveopened) \| `null` | sim | A onda aberta no surfer-aurora. |
 | `wave_error` | [`ErrorInfo`](#tipo-errorinfo) \| `null` | sim | Por que a onda não abriu (a simulação vale). |
-| `report` | `string` \| `null` | sim | O relatório gravado no histórico (`run-000042`). |
+| `report` | `string` \| `null` | sim | O relatório gravado no histórico (`run-000042`). Vazio também quando a rodada não grava (`FlowOptions::report` e a chave do projeto), sem `report_error`. |
 | `report_error` | `string` \| `null` | sim | Por que o relatório não foi gravado (o fluxo não falha por isso). |
 | `fpga` | [`FpgaBuildResult`](#tipo-fpgabuildresult) \| `null` | sim | A compilação para a placa. |
 | `fpga_program` | [`FpgaProgramResult`](#tipo-fpgaprogramresult) \| `null` | sim | A gravação na placa. |
@@ -3478,6 +3528,7 @@ O projeto inteiro, como uma interface o mostra. Só lê o disco.
 | `waveform` | `string` \| `null` | sim | A onda da simulação do projeto, se já existe no disco. |
 | `top_candidates` | lista de `string` | sim | Os Verilog conhecidos que podem ser o topo: os registrados, o gerado de cada processador e os de fora do `.spf`, menos os com nome de testbench e os testbenches cocotb (a regra de `Project::set_top_level`). |
 | `issues` | lista de [`ProjectIssue`](#tipo-projectissue) | sim | O que está estranho no `.spf` sem impedir de abrir (`Project::issues`). |
+| `reports_enabled` | `boolean` | sim | Os fluxos gravam relatório neste projeto: a chave do histórico (`history::recording`). |
 
 <a id="tipo-quartus"></a>
 
@@ -4505,6 +4556,145 @@ Como terminou a correção.
 | `"incomplete"` | A simulação terminou sem o resumo do testbench, ou parou com erro. |
 | `"timed_out"` | A simulação passou do prazo: um laço sem fim, ou um laço combinacional que não estabiliza. |
 | `"cancelled"` | A correção foi cancelada. |
+
+<a id="tipo-watchevent"></a>
+
+### `WatchEvent`
+
+O que o watch diz enquanto roda, na ordem em que acontece. Em JSON, com o
+tipo em `event`, como os [`Event`](#tipo-event)s das ferramentas, e sem nome repetido
+entre os dois: `{"event": "run_started", "run": 2, "trigger": ["..."]}`.
+Toda rodada que começa (`WatchEvent::RunStarted`) termina com
+`WatchEvent::RunFinished`, `WatchEvent::RunCancelled` ou
+`WatchEvent::RunError`.
+
+Uma das formas:
+
+**`event: "watching"`**
+
+Os arquivos vigiados: no começo, e de novo depois de uma rodada que
+mudou a lista (um arquivo registrado no `.spf`, um fonte criado).
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `inputs` | lista de `string` | sim | Os arquivos, em ordem; um registrado no `.spf` entra mesmo que ainda não exista. |
+
+**`event: "changed"`**
+
+Arquivos vigiados que mudaram, foram criados ou foram apagados.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `paths` | lista de `string` | sim | Os arquivos, em ordem. |
+
+**`event: "run_started"`**
+
+Uma rodada começou.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | O número da rodada, a partir de 1. |
+| `trigger` | lista de `string` | sim | O que mudou desde a rodada anterior; vazio na primeira, que roda ao começar. |
+
+**`event: "phase"`**
+
+Uma fase da rodada começou (`Progress::Phase`). Vem uma vez por fase
+em cada rodada, mesmo quando o projeto ocupado a faz recomeçar.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+| `phase` | [`Phase`](#tipo-phase) | sim | A fase. |
+
+**`event: "built"`**
+
+Um processador da rodada terminou de compilar (`Progress::Built`).
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+| `result` | [`BuildResult`](#tipo-buildresult) | sim | O resultado. |
+
+**`event: "blocked"`**
+
+O projeto está ocupado e a rodada espera: pela trava de outra
+operação da AURORA, deste ou de outro processo, tentando de novo a
+cada segundo; ou, na fila de um servidor (`run_queued`), por um
+pedido na frente dela, e roda quando ele acabar. Vem uma vez por
+rodada.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+| `operation` | `string` | sim | O nome da trava ocupada, como em `operation_in_progress` (o processador ou o projeto); na fila, o do projeto. |
+
+**`event: "run_finished"`**
+
+A rodada foi até o fim; `outcome.status` diz como (`succeeded`,
+`failed`, `timed_out`).
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+| `outcome` | [`FlowOutcome`](#tipo-flowoutcome) | sim | O resultado do fluxo. |
+
+**`event: "run_cancelled"`**
+
+A rodada foi cancelada: por uma gravação, e outra rodada vem logo, ou
+pelo fim do watch.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+
+**`event: "run_error"`**
+
+A AURORA não conseguiu rodar a rodada (um `.spf` inválido no meio da
+edição, um componente que falta); o watch volta a esperar, menos
+quando o projeto sumiu, e aí vem `WatchEvent::Stopped` com o mesmo
+erro.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `run` | `integer` | sim | A rodada. |
+| `error` | [`ErrorInfo`](#tipo-errorinfo) | sim | O erro. |
+
+**`event: "stopped"`**
+
+O watch terminou. É sempre o último evento. Um erro antes de começar
+(um pedido que o watch não roda, um projeto que não abre) volta de
+`run` sem evento nenhum.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `error` | [`ErrorInfo`](#tipo-errorinfo) \| `null` | sim | Por que terminou sem ser pedido: o projeto sumiu. Vazio quando o `Control` cancelou. |
+
+<a id="tipo-watchoptions"></a>
+
+### `WatchOptions`
+
+Como o watch roda cada rodada. `WatchOptions::new` e os campos ausentes
+em JSON têm os padrões ditos em cada campo.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `command` | `string` | sim | O comando de cada rodada, para o resultado e para o relatório (`FlowOptions::command`): `aurora sim -p soma --fast --watch`. |
+| `debounce_ms` | `integer` | não (padrão: `300`) | Quanto esperar sem gravação nova antes de rodar, em milissegundos. Padrão: 300. |
+| `report` | `boolean` \| `null` | não (padrão: `false`) | Se as rodadas gravam relatório (`FlowOptions::report`). Padrão: `false`, qualquer que seja a chave do projeto, porque uma rodada por gravação encheria o histórico; `true` grava; `null` segue a chave. |
+| `run_timeout_s` | `integer` \| `null` | não (padrão: `60`) | O prazo da simulação de cada rodada, em segundos, quando o pedido não traz o dele (`timeout_s`): um testbench sem `$finish` termina como `timed_out` em vez de prender o watch. Padrão: 60; `null`, sem prazo. A compilação não tem prazo: interromper a do Verilator faria a próxima recomeçar do zero. |
+| `output` | `boolean` | não (padrão: `false`) | Repassar ao `Control` as linhas que as ferramentas escrevem (`Event::Output`). Padrão: `false`, como a simulação rápida calada da AURORA IDE: o começo e o fim de cada passo passam, as linhas não, e o `vvp` nem as escreve uma a uma. O fim da saída de cada passo vem no resultado de qualquer jeito. |
+| `port_values_limit` | `integer` \| `null` | não (padrão: `0`) | Quantos valores de cada porta de saída o resultado leva (`FlowOptions::port_values_limit`). Padrão: 0, só a contagem; `null`, todos. |
+
+<a id="tipo-watchsummary"></a>
+
+### `WatchSummary`
+
+O fim do watch.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `runs` | `integer` | sim | Quantas rodadas começaram. |
+| `last` | [`Status`](#tipo-status) \| `null` | sim | Como terminou a última rodada que foi até o fim (`WatchEvent::RunFinished`); vazio se nenhuma foi. |
 
 <a id="tipo-wavechoice"></a>
 

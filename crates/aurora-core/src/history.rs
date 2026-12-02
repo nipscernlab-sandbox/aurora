@@ -12,6 +12,7 @@
 //!     record.json    metadados, estatísticas da síntese e tempos da simulação
 //!   run-000002/
 //!   sequence         o último número reservado
+//!   recording-off    só com a gravação desligada (`aurora report off`)
 //! ```
 //!
 //! O número só cresce: `sequence` guarda o último reservado, e o número de um
@@ -19,6 +20,11 @@
 //! no fim, então quem lê o histórico nunca vê um relatório pela metade. Duas
 //! operações gravando ao mesmo tempo no mesmo projeto não colidem: a segunda
 //! fica com o número seguinte.
+//!
+//! A gravação tem uma chave por projeto ([`recording`], [`set_recording`]):
+//! desligada, os fluxos não gravam, e o histórico que já existe fica. Uma
+//! rodada também pode pedir para não gravar, ou para gravar com a chave
+//! desligada ([`FlowOptions::report`](crate::flows::FlowOptions::report)).
 //!
 //! [`compare`] compara dois relatórios: as estatísticas genéricas de síntese
 //! ([`SynthesisStatistics`]) e os tempos da simulação, cada parte só quando o
@@ -61,6 +67,11 @@ pub const RECORD_SCHEMA: u32 = 1;
 const RECORD_FILE: &str = "record.json";
 const TEXT_FILE: &str = "report.txt";
 const SEQUENCE_FILE: &str = "sequence";
+/// Com este arquivo na pasta do histórico, os fluxos não gravam
+/// ([`recording`]).
+const OFF_FILE: &str = "recording-off";
+const OFF_TEXT: &str = "Reports are off in this project: AURORA runs do not record a report here.\n\
+                        Turn them back on with `aurora report on`, or delete this file.\n";
 const ID_PREFIX: &str = "run-";
 /// O nome de uma pasta que [`remove`] está apagando.
 const REMOVING_PREFIX: &str = ".removing-";
@@ -580,6 +591,43 @@ pub fn record(
 
 fn reports_dir(project: &Project) -> Utf8PathBuf {
     project.root().join(REPORTS_DIR)
+}
+
+/// Se os fluxos gravam relatório neste projeto: a chave que
+/// [`set_recording`] liga e desliga, ligada por padrão.
+///
+/// A chave é o arquivo `recording-off` na pasta do histórico, e não o
+/// `.spf`: o `.spf` vai para o git, e a chave é escolha de quem trabalha
+/// naquela cópia. Limpar o histórico ([`remove`]) não mexe nela; apagar a
+/// pasta `.aurora8` a religa.
+pub fn recording(project: &Project) -> bool {
+    !reports_dir(project).join(OFF_FILE).exists()
+}
+
+/// Liga ou desliga a gravação de relatórios no projeto ([`recording`]) e
+/// diz se a chave mudou: `false` quando ela já estava assim. Os relatórios
+/// gravados ficam.
+///
+/// # Erros
+///
+/// [`AuroraError::Io`] se o arquivo da chave não pôde ser escrito ou
+/// apagado.
+pub fn set_recording(project: &Project, enabled: bool) -> Result<bool> {
+    let dir = reports_dir(project);
+    let off = dir.join(OFF_FILE);
+    if enabled {
+        return match std::fs::remove_file(&off) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(AuroraError::io("Turning reports on", &off)(e)),
+        };
+    }
+    if off.exists() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(&dir).map_err(AuroraError::io("Creating report history", &dir))?;
+    write_atomically(&off, OFF_TEXT)?;
+    Ok(true)
 }
 
 /// Reserva o próximo número, monta a pasta com outro nome e a renomeia. Se
@@ -2270,6 +2318,30 @@ mod tests {
             compare_reports(&alone, None, None).unwrap().baseline_id,
             "run-000002"
         );
+    }
+
+    #[test]
+    fn the_recording_switch_survives_a_cleanup_and_keeps_the_history() {
+        let (_guard, project) = project();
+        assert!(recording(&project), "ligada por padrão");
+        // Ligar o que já está ligado não muda nada nem cria a pasta.
+        assert!(!set_recording(&project, true).unwrap());
+        assert!(!reports_dir(&project).exists());
+
+        stored(&project, &run("run-000001", None, Some(100)));
+        assert!(set_recording(&project, false).unwrap());
+        assert!(!recording(&project));
+        assert!(!set_recording(&project, false).unwrap());
+        // O arquivo da chave não é relatório e não sai na limpeza.
+        assert_eq!(list(&project).unwrap().len(), 1);
+        let all = plan_cleanup(&project, &Cleanup::All).unwrap();
+        assert_eq!(all, ["run-000001"]);
+        clean(&project, &all).unwrap();
+        assert!(!recording(&project));
+
+        assert!(set_recording(&project, true).unwrap());
+        assert!(recording(&project));
+        assert!(project.status().reports_enabled);
     }
 
     #[test]

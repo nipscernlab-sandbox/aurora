@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WatchSummary",
+  "description": "O fim do watch.",
+  "type": "object",
+  "properties": {
+    "runs": {
+      "description": "Quantas rodadas começaram.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "last": {
+      "description": "Como terminou a última rodada que foi até o fim\n([`WatchEvent::RunFinished`]); vazio se nenhuma foi.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Status"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "runs",
+    "last"
+  ],
+  "$defs": {
+    "Status": {
+      "description": "Como uma operação terminou. Em JSON, em `snake_case` (`\"succeeded\"`).",
+      "oneOf": [
+        {
+          "description": "Todos os passos terminaram com código 0 e os artefatos foram gerados.",
+          "type": "string",
+          "const": "succeeded"
+        },
+        {
+          "description": "Uma ferramenta recusou a entrada (código de saída diferente de 0).",
+          "type": "string",
+          "const": "failed"
+        },
+        {
+          "description": "Uma ferramenta morreu (sinal no Unix, exceção no Windows). É defeito da\nferramenta, não do código do usuário.",
+          "type": "string",
+          "const": "crashed"
+        },
+        {
+          "description": "As ferramentas terminaram bem, mas faltou algum artefato obrigatório.",
+          "type": "string",
+          "const": "incomplete"
+        },
+        {
+          "description": "O cancelamento foi pedido ([`CancelToken`](crate::CancelToken)): o\npasso que rodava foi encerrado e os seguintes não rodaram.",
+          "type": "string",
+          "const": "cancelled"
+        },
+        {
+          "description": "Um passo passou do prazo e a AURORA o encerrou. Numa simulação, é o\ntestbench que não chega ao `$finish`.",
+          "type": "string",
+          "const": "timed_out"
+        }
+      ]
+    }
+  }
+}

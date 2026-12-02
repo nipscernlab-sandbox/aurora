@@ -621,6 +621,7 @@ export function statusReport(status: ProjectStatus): StatusReport {
     here: null,
     processors: status.processors,
     issues: status.issues,
+    reports_enabled: status.reports_enabled,
   };
 }
 

@@ -299,7 +299,7 @@ impl<'a> Runner<'a> {
             cancel: Some(control.cancel_token()),
             timeout: planned.timeout,
             on_line: control
-                .has_sink()
+                .wants_output()
                 .then_some(&on_line as process::OnLine<'_>),
         };
         let output = process::run(&planned.invocation, &watch)?;

@@ -29,6 +29,7 @@ mod uninstall;
 mod update;
 mod update_check;
 mod vboard;
+mod watch;
 mod wave_choice;
 
 use std::process::ExitCode;
@@ -57,6 +58,7 @@ Examples:
   aurora add test_counter.py          create a cocotb (Python) testbench
   aurora sim --open                   simulate and open the waveform
   aurora sim --fast                   simulate without waveform, on Verilator
+  aurora sim --fast --watch           simulate again on every save
   aurora proc add adder               create a SAPHO processor
   aurora sim -p adder                 build it with YANC and simulate it
   aurora learn init && cd aurora-learn && aurora learn
@@ -300,6 +302,10 @@ enum ReportCommand {
         #[arg(short, long)]
         yes: bool,
     },
+    /// Store a report of every build, check, simulation and synthesis in this project (the default)
+    On,
+    /// Stop storing reports in this project; the stored ones stay
+    Off,
 }
 
 /// `aurora learn`: sem subcomando, o modo watch.
@@ -517,6 +523,39 @@ struct BuildArgs {
     /// Processor to build (repeatable; default: the processor of the current folder, or all)
     #[arg(short, long = "processor", value_name = "NAME")]
     processors: Vec<String>,
+    #[command(flatten)]
+    report: ReportFlag,
+    #[command(flatten)]
+    watch: WatchFlag,
+}
+
+/// O `--watch` de `build`, `check` e `sim`: o mesmo comando de novo a cada
+/// gravação (`watch.rs`).
+#[derive(clap::Args)]
+struct WatchFlag {
+    /// Run again on every save of the files it reads, until Ctrl+C; the runs store no report
+    #[arg(long)]
+    watch: bool,
+    /// With --watch, store a report of every run
+    #[arg(long, requires = "watch", conflicts_with = "no_report")]
+    report: bool,
+}
+
+/// O `--no-report` dos fluxos que gravam relatório: `build`, `check`, `sim`
+/// e `synth`.
+#[derive(clap::Args)]
+struct ReportFlag {
+    /// Do not store a report of this run (aurora report off stops them in the project)
+    #[arg(long)]
+    no_report: bool,
+}
+
+impl ReportFlag {
+    /// O [`FlowOptions::report`](aurora_core::flows::FlowOptions::report)
+    /// da rodada: sem a opção, a chave do projeto decide.
+    fn choice(&self) -> Option<bool> {
+        self.no_report.then_some(false)
+    }
 }
 
 #[derive(clap::Args)]
@@ -540,6 +579,10 @@ struct CheckArgs {
     /// Also run the Verilator linter
     #[arg(long)]
     lint: bool,
+    #[command(flatten)]
+    report: ReportFlag,
+    #[command(flatten)]
+    watch: WatchFlag,
 }
 
 #[derive(clap::Args)]
@@ -567,8 +610,12 @@ struct SimArgs {
     #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..))]
     timeout: Option<u64>,
     /// Open the waveform when done
-    #[arg(long)]
+    #[arg(long, conflicts_with = "watch")]
     open: bool,
+    #[command(flatten)]
+    report: ReportFlag,
+    #[command(flatten)]
+    watch: WatchFlag,
 }
 
 #[derive(clap::Args)]
@@ -631,6 +678,8 @@ struct SynthArgs {
     /// para não quebrar quem já o passa.
     #[arg(long, hide = true)]
     no_schematic_limit: bool,
+    #[command(flatten)]
+    report: ReportFlag,
 }
 
 #[derive(Clone, Copy, ValueEnum)]

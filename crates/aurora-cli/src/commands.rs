@@ -29,8 +29,8 @@ use clap::CommandFactory;
 use crate::output::Output;
 use crate::report::{
     AddReport, BuildReport, CheckReport, ConvertReport, MoveReport, OrderReport, PortValues,
-    ProcRemoveReport, ReportCleanReport, ReportListReport, ReportShowReport, SavedLayoutReport,
-    SimReport, SynthReport, WaveReport,
+    ProcRemoveReport, ReportCleanReport, ReportListReport, ReportRecordingReport, ReportShowReport,
+    SavedLayoutReport, SimReport, SynthReport, WaveReport,
 };
 use crate::settings;
 use crate::{
@@ -530,6 +530,7 @@ impl<'a> Printer<'a> {
             Progress::Programmed(result) => out.fpga_program(result, self.root),
             Progress::Recorded(id) => out.recorded(id),
             Progress::ReportNotSaved(error) => out.report_not_saved(error),
+            Progress::NotRecorded(reason) => out.not_recorded(reason),
             Progress::WaveOpened(opened) => out.opened(opened),
             Progress::RtlViewer { path, opener } => out.rtl_viewer(path, opener),
         }
@@ -574,10 +575,12 @@ pub(crate) fn run_flow(
     started: SystemTime,
     printer: &Printer<'_>,
     control: &Control,
+    report: Option<bool>,
 ) -> anyhow::Result<FlowOutcome> {
     let mut options = FlowOptions::new(command_line());
     options.started = Some(started);
     options.viewer_opener = std::env::var(OPENER_ENV).ok().filter(|v| !v.is_empty());
+    options.report = report;
     flows::run_with(
         project,
         request,
@@ -603,10 +606,21 @@ fn build(cli: &Cli, args: &BuildArgs, out: &Output, control: &Control) -> anyhow
     } else {
         Vec::new()
     };
+    let request = FlowRequest::Build { processors };
+    if args.watch.watch {
+        return crate::watch::run(cli, project, &request, &args.watch, out, control);
+    }
     let root = project.root().to_owned();
     let printer = Printer::new(out, &root);
-    let request = FlowRequest::Build { processors };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        args.report.choice(),
+    )?;
     if nothing {
         out.no_processors();
     }
@@ -629,15 +643,26 @@ fn check(cli: &Cli, args: &CheckArgs, out: &Output, control: &Control) -> anyhow
         (None, None) => processor_here(cli, &project)?.map(|p| p.name.clone()),
         (None, Some(_)) => None,
     };
-    let root = project.root().to_owned();
-    let mut printer = Printer::new(out, &root);
-    printer.lint = args.lint;
     let request = FlowRequest::Check {
         file: args.file.as_deref().map(settings::absolute).transpose()?,
         processor,
         lint: args.lint,
     };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    if args.watch.watch {
+        return crate::watch::run(cli, project, &request, &args.watch, out, control);
+    }
+    let root = project.root().to_owned();
+    let mut printer = Printer::new(out, &root);
+    printer.lint = args.lint;
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        args.report.choice(),
+    )?;
     if let Some(component) = &outcome.lint_missing {
         out.next(&format!(
             "Install the linter with: aurora install {component}"
@@ -667,7 +692,15 @@ fn hierarchy(
     let root = project.root().to_owned();
     let printer = Printer::new(out, &root);
     let request = FlowRequest::Hierarchy { processor };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        None,
+    )?;
     out.json(&outcome.hierarchy.expect("a hierarquia rodou"))?;
     Ok(outcome.succeeded)
 }
@@ -682,16 +715,10 @@ fn sim(cli: &Cli, args: &SimArgs, out: &Output, control: &Control) -> anyhow::Re
         (None, None) => processor_here(cli, &project)?.map(|p| p.name.clone()),
         (None, Some(_)) => None,
     };
-    let root = project.root().to_owned();
-    let mut printer = Printer::new(out, &root);
-    printer.fast = args.fast;
-    printer.timeout = args.timeout.map(Duration::from_secs);
-    if !args.open {
-        printer.wave_hint = Some(match &processor {
-            Some(p) => format!("Open the waveform with: aurora wave -p {p}"),
-            None => "Open the waveform with: aurora wave".to_owned(),
-        });
-    }
+    let wave_hint = match &processor {
+        Some(p) => format!("Open the waveform with: aurora wave -p {p}"),
+        None => "Open the waveform with: aurora wave".to_owned(),
+    };
     let request = FlowRequest::Simulate {
         processor,
         testbench: args
@@ -708,7 +735,25 @@ fn sim(cli: &Cli, args: &SimArgs, out: &Output, control: &Control) -> anyhow::Re
         timeout_s: args.timeout,
         open_wave: args.open,
     };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    if args.watch.watch {
+        return crate::watch::run(cli, project, &request, &args.watch, out, control);
+    }
+    let root = project.root().to_owned();
+    let mut printer = Printer::new(out, &root);
+    printer.fast = args.fast;
+    printer.timeout = args.timeout.map(Duration::from_secs);
+    if !args.open {
+        printer.wave_hint = Some(wave_hint);
+    }
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        args.report.choice(),
+    )?;
     // O Surfer que não abriu é erro do comando, depois do relatório gravado,
     // como sempre foi.
     if let Some(error) = outcome.wave_error {
@@ -797,7 +842,15 @@ fn synth(cli: &Cli, args: &SynthArgs, out: &Output, control: &Control) -> anyhow
         module: args.module.clone(),
         open_viewer: args.open,
     };
-    let outcome = run_flow(cli, &mut project, &request, started, &printer, control)?;
+    let outcome = run_flow(
+        cli,
+        &mut project,
+        &request,
+        started,
+        &printer,
+        control,
+        args.report.choice(),
+    )?;
     // Um módulo fora do netlist e um RTL viewer que não abriu são erros do
     // comando, depois do relatório gravado, como sempre foram.
     if let Some(error) = outcome.schematic_error {
@@ -823,7 +876,7 @@ fn synth(cli: &Cli, args: &SynthArgs, out: &Output, control: &Control) -> anyhow
 const OPENER_ENV: &str = "AURORA_OPENER";
 
 /// A linha de comando como o usuário a escreveu, para o relatório.
-fn command_line() -> String {
+pub(crate) fn command_line() -> String {
     std::iter::once("aurora".to_owned())
         .chain(std::env::args().skip(1).map(|arg| {
             if arg.is_empty() || arg.contains(char::is_whitespace) {
@@ -848,8 +901,9 @@ fn report(cli: &Cli, args: &ReportArgs, out: &Output) -> anyhow::Result<()> {
             if let Some(limit) = limit {
                 reports.truncate(usize::try_from(*limit).unwrap_or(usize::MAX));
             }
-            out.report_list(&reports);
-            out.json(&ReportListReport { reports })
+            let recording = history::recording(&project);
+            out.report_list(&reports, recording);
+            out.json(&ReportListReport { reports, recording })
         }
         Some(ReportCommand::Compare {
             id,
@@ -863,7 +917,17 @@ fn report(cli: &Cli, args: &ReportArgs, out: &Output) -> anyhow::Result<()> {
         Some(ReportCommand::Clean { ids, keep, yes }) => {
             clean_reports(&project, ids, *keep, *yes, out)
         }
+        Some(ReportCommand::On) => set_recording(&project, true, out),
+        Some(ReportCommand::Off) => set_recording(&project, false, out),
     }
+}
+
+/// `aurora report on` e `aurora report off`: a chave do projeto que os
+/// fluxos seguem sem `--no-report`.
+fn set_recording(project: &Project, enabled: bool, out: &Output) -> anyhow::Result<()> {
+    let changed = history::set_recording(project, enabled)?;
+    out.recording(enabled, changed);
+    out.json(&ReportRecordingReport { enabled, changed })
 }
 
 /// `aurora report clean`. Apagar todos, ou todos menos os mais novos, pede

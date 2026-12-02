@@ -22,6 +22,8 @@ aurora-git.workspace = true
 anyhow.workspace = true
 anstream.workspace = true
 anstyle.workspace = true
+# A hora local no título de cada rodada do `--watch` (watch.rs).
+chrono.workspace = true
 clap_complete.workspace = true
 camino.workspace = true
 clap.workspace = true

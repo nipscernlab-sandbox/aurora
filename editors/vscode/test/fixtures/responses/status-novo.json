@@ -11,5 +11,6 @@
   "unregistered": [],
   "here": null,
   "processors": [],
-  "issues": []
+  "issues": [],
+  "reports_enabled": true
 }

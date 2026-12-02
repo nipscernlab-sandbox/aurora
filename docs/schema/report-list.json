@@ -10,10 +10,15 @@
       "items": {
         "$ref": "#/$defs/RunSummary"
       }
+    },
+    "recording": {
+      "description": "Os fluxos gravam relatório neste projeto: a chave de `aurora report\non` e `aurora report off`.",
+      "type": "boolean"
     }
   },
   "required": [
-    "reports"
+    "reports",
+    "recording"
   ],
   "$defs": {
     "RunSummary": {

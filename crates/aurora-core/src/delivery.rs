@@ -130,6 +130,12 @@ pub enum Notification {
         /// Quantas ficaram de fora deste lote, depois de `lines`.
         omitted: u64,
     },
+    /// Um evento do `flow.watch` ([`crate::watch`]): rodadas, fases,
+    /// resultados.
+    Watch {
+        /// O evento.
+        event: crate::watch::WatchEvent,
+    },
     /// Progresso de uma instalação ou atualização da AURORA (o evento do
     /// instalador, serializado por ele; o core não conhece o tipo).
     Install {

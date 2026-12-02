@@ -1241,7 +1241,7 @@ fn execute(
                 // processo for morto. Com alguém acompanhando a saída, `-i` tira o
                 // buffer, ao custo de uma escrita por linha; sem, fica o
                 // buffer, que é mais rápido (a escolha da AURORA).
-                if control.has_sink() {
+                if control.wants_output() {
                     run = run.arg("-i");
                 }
                 // cocotb: a VPI dele, que sobe o Python e roda os testes.

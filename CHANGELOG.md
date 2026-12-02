@@ -54,6 +54,58 @@ Verilog e VHDL; cada simulação roda numa linguagem só.
   vêm todos, como antes. A AURORA IDE pede 0 na simulação rápida: um
   processador simulado por 25 milhões de clocks mandava 4 milhões de
   valores, 30 MiB de JSON, que ela não mostra.
+- Relatórios opcionais. `aurora report off` desliga a gravação de
+  relatórios no projeto e `aurora report on` a religa; os gravados ficam.
+  A chave é o arquivo `.aurora8/reports/recording-off`, fora do `.spf`,
+  porque é escolha de quem trabalha naquela cópia. `--no-report` em
+  `build`, `check`, `sim` e `synth` vale para uma rodada. Com a chave
+  desligada, o fim da rodada diz `Report not saved: reports are off
+  (aurora report on)`, e `aurora report list` e `aurora status` avisam.
+  Contrato, compatível: o método novo `history.set_recording`,
+  `options.report` no `flow.run` (`false` não grava, `true` grava mesmo
+  com a chave desligada), `reports_enabled` no `ProjectStatus` e no
+  `status.json`, `recording` no `report-list.json` e o
+  `report-recording.json`. O `PROTOCOL_VERSION` continua 2. Na
+  biblioteca: `history::recording`, `history::set_recording`,
+  `FlowOptions::report` e a variante `Progress::NotRecorded`, que pede um
+  braço novo em quem faz `match` sem `_`.
+- O modo watch: `aurora_core::watch::run` roda `build`, `check` ou
+  `simulate` de novo a cada gravação dos arquivos que o pedido lê, até o
+  `Control` ser cancelado. Lê a data e o tamanho a cada 250 ms e espera
+  300 ms sem gravação nova. Uma gravação cancela a rodada, menos durante a
+  compilação do modelo do Verilator, que vai até o fim. Um projeto ocupado
+  por outra operação faz a rodada esperar, e um erro numa rodada não
+  encerra o watch; só um projeto que sumiu encerra. Por padrão as rodadas
+  não gravam relatório nem repassam as linhas das ferramentas, e a
+  simulação sem prazo próprio tem 60 s. Os eventos são `WatchEvent`, com
+  `Serialize` e `JsonSchema`, e em JSON trazem o tipo em `event`, como os
+  eventos das ferramentas.
+- `--watch` em `aurora build`, `check` e `sim`: o comando roda de novo a
+  cada gravação, até o Ctrl+C. Em texto, um bloco por rodada com a hora, o
+  que mudou, uma linha por fase e o resultado (`PASS`, `FAIL`); da
+  simulação que falha, as últimas 200 linhas que ela escreveu. Com
+  `--events`, uma linha por evento do watch e das ferramentas
+  (`docs/schema/watch-events.json`) e, na última, o resumo
+  (`watch.json`). `--report` faz cada rodada gravar o relatório. `--json`
+  e `sim --open` não andam com `--watch`, e um projeto que some encerra o
+  comando com código 2.
+- O método `flow.watch` do `aurora serve`: o modo watch pelo protocolo, até
+  o `$/cancel`. Os eventos vêm na notificação nova `watch`, com o
+  `WatchEvent` em `event`, e o começo e o fim de cada passo em `events`; o
+  resultado é o `WatchSummary`. O watch roda numa thread própria, e cada
+  rodada entra na fila do projeto como um `flow.run`, mas cede a vez: um
+  pedido do mesmo projeto que chega com ela rodando passa na frente. A
+  rodada para na hora, como numa gravação (a compilação do modelo do
+  Verilator vai até o fim), avisa `blocked` e roda de novo depois do
+  pedido, sem outro `run_started`. `step_output_limit` corta a saída de cada passo nos
+  `run_finished`. Fechar a entrada do serve encerra o `flow.watch`, que
+  ainda responde com o resumo. Contrato, compatível: o método, a
+  notificação e os tipos `WatchOptions`, `WatchEvent` e `WatchSummary` no
+  protocolo; o `PROTOCOL_VERSION` continua 2. Na biblioteca:
+  `watch::run_queued` e os traits `watch::Queue` e `watch::Turn`, para quem
+  atende outros pedidos do projeto enquanto o watch roda, e a variante
+  `Notification::Watch`, que pede um braço novo em quem faz `match` sem
+  `_`.
 
 ## 1.1.0 (2026-11-09)
 

@@ -4,6 +4,7 @@ use aurora_core::*;
 
 fn send_sync<T: Send + Sync>() {}
 fn send<T: Send>() {}
+fn sync<T: Sync + ?Sized>() {}
 
 /// Uma GUI roda as operações numa thread e manda o resultado para a thread
 /// da interface: os tipos precisam atravessar threads.
@@ -33,6 +34,14 @@ fn types_cross_threads() {
     send_sync::<CancelToken>();
     send_sync::<Control>();
     send_sync::<Event>();
+    // O watch roda numa thread e manda os eventos para a da interface.
+    send_sync::<watch::WatchOptions>();
+    send_sync::<watch::WatchEvent>();
+    send_sync::<watch::WatchSummary>();
+    // Na fila de um servidor, o watch pede a vez da thread dele, e a thread
+    // que vigia a rodada pergunta se um pedido a quer.
+    sync::<dyn watch::Queue>();
+    send_sync::<Box<dyn watch::Turn>>();
 }
 
 /// Os códigos de erro são estáveis e únicos.
