@@ -299,11 +299,11 @@ projeto já convertido, não faz nada. Com `--json`, o `convert.json`.
 
 | Comando | Faz | Função do Core |
 |---|---|---|
-| `aurora build [-p NOME]...` | compila os processadores pedidos; sem `-p`, o da pasta ou, fora deles, todos. Num projeto sem processadores, avisa e sai com 0 | `build_processors` (`Continue`) |
-| `aurora check [ARQUIVO] [--lint]` | verifica o Verilog (ver abaixo), sem compilar os processadores: o Verilog que o YANC gerou entra como está no disco. Dentro da pasta de um processador, sem `ARQUIVO`, é o mesmo que `-p` com ele | `check` |
-| `aurora check -p NOME [--lint]` | verifica só o Verilog do processador e o testbench gerado pelo YANC, sem recompilá-lo | `check` (`CheckOptions::processor`) |
-| `aurora sim [TESTBENCH] [--verilator] [--fast] [--timeout S] [--open]` | compila os processadores que têm fonte e simula o testbench do projeto. Com `TESTBENCH`, ele passa a ser o testbench simulado (e é registrado, se não estava). Dentro da pasta de um processador, sem `TESTBENCH`, é o mesmo que `-p` com ele | `set_testbench`, `buildable_processors`, `build_processors` (`Stop`), `simulate_project` |
-| `aurora sim -p NOME [--verilator] [--fast] [--timeout S] [--open]` | compila o processador e o simula com o testbench gerado pelo YANC | `build_processors` (`Stop`), `simulate` |
+| `aurora build [-p NOME]... [--watch]` | compila os processadores pedidos; sem `-p`, o da pasta ou, fora deles, todos. Num projeto sem processadores, avisa e sai com 0 | `build_processors` (`Continue`) |
+| `aurora check [ARQUIVO] [--lint] [--watch]` | verifica o Verilog (ver abaixo), sem compilar os processadores: o Verilog que o YANC gerou entra como está no disco. Dentro da pasta de um processador, sem `ARQUIVO`, é o mesmo que `-p` com ele | `check` |
+| `aurora check -p NOME [--lint] [--watch]` | verifica só o Verilog do processador e o testbench gerado pelo YANC, sem recompilá-lo | `check` (`CheckOptions::processor`) |
+| `aurora sim [TESTBENCH] [--verilator] [--fast] [--timeout S] [--open] [--watch]` | compila os processadores que têm fonte e simula o testbench do projeto. Com `TESTBENCH`, ele passa a ser o testbench simulado (e é registrado, se não estava). Dentro da pasta de um processador, sem `TESTBENCH`, é o mesmo que `-p` com ele | `set_testbench`, `buildable_processors`, `build_processors` (`Stop`), `simulate_project` |
+| `aurora sim -p NOME [--verilator] [--fast] [--timeout S] [--open] [--watch]` | compila o processador e o simula com o testbench gerado pelo YANC | `build_processors` (`Stop`), `simulate` |
 | `aurora synth [--svg [--module M]] [--open]` | compila os processadores e sintetiza o módulo de topo do projeto; com `--svg`, desenha o esquemático (Yosys `show` + `dot`); com `--open`, abre o RTL viewer no navegador (veja abaixo). Dentro da pasta de um processador, é o mesmo que `-p` com ele | `build_processors` (`Stop`), `synthesize`, `render_schematic`, `rtl_viewer::write` |
 | `aurora synth -p NOME [--svg [--module M]] [--open]` | compila o processador e o sintetiza sozinho | `build_processors` (`Stop`), `synthesize`, `render_schematic`, `rtl_viewer::write` |
 
@@ -543,6 +543,74 @@ e `aurora check test_alu.py` recusa (`invalid_name`). A primeira simulação
 cocotb da máquina leva alguns segundos a mais: o Python compila o cocotb, e os
 `.pyc` ficam na pasta de cache do usuário, não no projeto nem no bundle.
 
+#### Modo watch
+
+`--watch` em `build`, `check` e `sim` roda o comando ao começar e de novo a
+cada gravação dos arquivos que ele lê, até o Ctrl+C, como o `--watch` do
+`cargo` e do `aurora learn`. Quem vigia é o core
+([API.md, seção 5.11.1](API.md#5111-o-modo-watch-watchruntoolchain-projeto-flowrequest-watchoptions-eventos-control---resultwatchsummary)),
+o mesmo do método `flow.watch` do `aurora serve`
+([A API para outros programas](#a-api-para-outros-programas-aurora-serve-e-aurora-mcp)),
+que a IDE vai usar.
+
+- **O que vigia.** Só o que o comando lê: de um processador, a pasta dele
+  sem a pasta de saída (o fonte, os `input_N.txt`, os cabeçalhos); da
+  simulação do projeto, os módulos e o testbench do `.spf`, sem o que o
+  YANC gera (num testbench cocotb, os `.py` da pasta dele); da verificação,
+  os arquivos do `.spf`; e sempre o `.spf`. O que a rodada gera não dispara
+  outra: num projeto só com processadores, o testbench do projeto é o que o
+  YANC gera, e a rodada o regrava ao compilar.
+- **Quando roda.** 300 ms depois da última gravação, para que um editor que
+  grava em dois passos dispare uma rodada só. Gravar durante uma rodada a
+  cancela e começa outra. A exceção é a compilação do modelo do Verilator
+  (`--fast`, `--verilator`): ela termina, a execução é pulada, e a rodada
+  seguinte pega a mudança, porque cancelar ali faria a próxima compilação
+  recomeçar do zero.
+- **Relatório.** As rodadas não gravam relatório, qualquer que seja a chave
+  do projeto: uma por gravação encheria o histórico. Com `--report`, cada
+  rodada grava o seu.
+- **Prazo.** Sem `--timeout`, cada simulação tem 60 s, para que um
+  testbench sem `$finish` termine como `timed out` em vez de prender o
+  watch. A compilação não tem prazo.
+- **Projeto ocupado** por outra operação da AURORA (outro terminal, a IDE):
+  a rodada avisa, espera e tenta de novo a cada segundo. Um erro numa
+  rodada, como um `.spf` inválido no meio da edição, aparece no bloco dela,
+  e o watch continua. Só um projeto que sumiu (o `.spf` apagado ou movido)
+  encerra o comando: `The watch stopped: demo.spf is gone`, código 2.
+- `--open` não anda junto, porque cada gravação abriria uma janela, nem
+  `--json`, porque não há um resultado único. `--events` dá uma linha por
+  evento ([Eventos](#eventos)).
+
+Em texto, um cabeçalho com quantos arquivos são vigiados e um bloco por
+rodada: a hora, o que mudou, uma linha por fase com o tempo dela, e o
+resultado (`PASS`, `FAIL`, `TIMEOUT`) com o tempo da rodada. A saída das
+ferramentas não passa enquanto roda, como na simulação rápida calada da
+AURORA IDE; com `-v`, passa, e o cabeçalho lista os arquivos vigiados.
+Embaixo de cada fase vêm os erros e os avisos das ferramentas. Da simulação
+que falha ou estoura o prazo aparecem as últimas 200 linhas que ela
+escreveu; das outras fases, só quando nenhuma mensagem de erro diz o que
+houve. Com `-v`, esse fim não se repete, porque já passou.
+
+```
+$ aurora sim -p soma --watch
+Watching 2 files. Ctrl+C to stop.
+
+14:02:11 Run 1
+  Build of soma (C±, 100 MHz, 2000 clocks): finished in 119 ms
+  Simulation of soma_tb (Icarus): finished in 702 ms
+    Output 0: 55
+  PASS in 888 ms
+
+14:02:20 Run 2: soma/soma.cmm changed
+  Build of soma (C±, 100 MHz, 2000 clocks): failed after 72 ms: cmmcomp exited with code 1
+    /home/eu/soma/soma/soma.cmm:15: error: c'mon dude, declare the variable 'total' properly!
+  Simulation not run
+  FAIL in 102 ms
+```
+
+O Ctrl+C cancela a rodada em andamento e encerra o comando com 130, como em
+qualquer outro.
+
 ### Hierarquia
 
 | Comando | Faz | Função do Core |
@@ -638,7 +706,17 @@ um relatório no histórico do projeto, `.aurora8/reports/run-NNNNNN/`, e diz no
 fim qual foi (`Report run-000042: aurora report show 42`). A operação que
 falha também grava; a que nem começa (projeto inválido, componente que
 falta) não. Se o relatório não puder ser gravado, a operação não falha por
-isso: sai um aviso.
+isso: sai um aviso. As rodadas do `--watch` são a exceção: não gravam, a
+menos que se peça `--report` ([Modo watch](#modo-watch)).
+
+`aurora report off` desliga a gravação no projeto, e `aurora report on` a
+religa; os relatórios gravados ficam. Com a chave desligada, o fim da
+operação diz `Report not saved: reports are off (aurora report on)`, e
+`aurora report list` e `aurora status` avisam. A chave é o arquivo
+`.aurora8/reports/recording-off`, e não o `.spf`: ela vale para quem
+trabalha naquela cópia do projeto e não vai para o git. `--no-report` em
+`build`, `check`, `sim` e `synth` não grava o relatório daquela rodada, sem
+aviso.
 
 | Comando | Faz | Função do Core |
 |---|---|---|
@@ -647,9 +725,10 @@ isso: sai um aviso.
 | `aurora report list [--limit N]` | lista os relatórios, do mais novo para o mais antigo, com o que cada um tem para comparar | `history::list` |
 | `aurora report compare [ID] [--against ID] [--summary]` | compara as estatísticas de síntese e os tempos de simulação de dois relatórios | `history::compare_reports` |
 | `aurora report clean [ID...] [--keep N] [--yes]` | apaga relatórios: sem argumento, todos; com `--keep N`, todos menos os `N` mais novos; com `ID`, só esses | `history::plan_cleanup`, `history::remove` |
+| `aurora report off`, `aurora report on` | desliga e religa a gravação de relatórios no projeto | `history::set_recording` |
 
 Nenhum desses comandos roda ferramenta: eles só leem o histórico, menos o
-`clean`, que apaga. Apagar todos, ou todos menos os mais novos, pergunta
+`clean`, que apaga, e o `on` e o `off`, que mexem só na chave. Apagar todos, ou todos menos os mais novos, pergunta
 antes (`[y/N]`, no stderr); sem terminal, exige `--yes`. Os relatórios
 pedidos pelo `ID` saem sem pergunta, e um `ID` que não existe faz o comando
 falhar sem apagar nenhum. O número de um relatório apagado não volta: depois
@@ -864,10 +943,12 @@ Uma sessão do `serve`:
   `schematic`, `fpga_build`, `fpga_program` e `learn`, a correção de um
   exercício; o resultado é um `FlowOutcome` com `status`, e
   `step_output_limit` corta o `stdout` e o `stderr` de cada passo no
-  resultado), `flow.command` (o comando de um fluxo, como vai para o
+  resultado), `flow.watch` (o modo watch: `build`, `check` ou `simulate` de
+  novo a cada gravação, até o `$/cancel`, com o `WatchSummary` no fim),
+  `flow.command` (o comando de um fluxo, como vai para o
   histórico), `wave.*` (`open`, `signals`, `choose`, `reset_layout`,
   `layout`), `verilog.*` (`modules`, `testbench_names`), `history.*`
-  (`list`, `show`, `compare`, `plan_cleanup`, `clean`), `toolchain.*`
+  (`list`, `show`, `compare`, `plan_cleanup`, `clean`, `set_recording`), `toolchain.*`
   (`info`, `verify`), `experimental.*` (`list`, `set`), `fpga.*` (com
   `top` e `connect`), `vboard.*` (`layout`, `run`, `input`), `update.check`, `update.apply`, `install.add`, `learn.*`
   (`check`, `tracks`, `status`, `init`, `set_current`, `reset`), `git.*` (`status`, `diff`,
@@ -892,15 +973,23 @@ Uma sessão do `serve`:
   passaram do teto: 20 000 de uma vez e depois 5 000 por segundo), `build`
   (um processador compilou) e `install` (o progresso de `update.*` e
   `install.add`: o evento do instalador e, quando há, a linha do console em
-  `line`, com os nomes dos aplicativos). Elas saem antes da resposta. Com
-  `"output": false` no `flow.run`, não há `events`, e o `vvp` roda com
-  buffer, que é mais rápido.
+  `line`, com os nomes dos aplicativos) e `watch` (os eventos do
+  `flow.watch`, com o `WatchEvent` em `event`, os mesmos do `aurora sim
+  --watch --events`). Elas saem antes da resposta. Com `"output": false`
+  no `flow.run`, não há `events`, e o `vvp` roda com buffer, que é mais
+  rápido.
 - **Filas.** Os pedidos do mesmo projeto rodam um de cada vez, na ordem
   (um worker por raiz canônica); os que só leem (`project.status`,
   `history.*` de consulta, `toolchain.*`, `fpga.boards`, ...) rodam em
   paralelo, numa thread própria, também durante um fluxo longo do mesmo
   projeto; `update.*` e `install.add` rodam num worker só, com a trava da
-  instalação. Projetos diferentes rodam em paralelo.
+  instalação. Projetos diferentes rodam em paralelo. O `flow.watch` roda
+  numa thread própria, e cada rodada entra na fila do projeto, mas cede a
+  vez: um pedido do projeto que chega com ela rodando passa na frente. A
+  rodada para na hora, como numa gravação (a compilação do modelo do
+  Verilator vai até o fim), avisa `blocked` e roda de novo depois do
+  pedido, sem outro `run_started`. Assim um `flow.run` não espera a rodada
+  automática terminar.
 - **Cancelar.** A notificação `$/cancel` com `{"id": N}`. Um pedido que
   ainda não começou responde o erro `-32001`; um fluxo em andamento para e
   devolve o resultado com `status: "cancelled"`, como o Ctrl+C na CLI.
@@ -918,7 +1007,9 @@ Uma sessão do `serve`:
   primeira coisa que escreve para um programa.
 - **Encerrar.** Fechar a entrada: o que já foi pedido roda até o fim e é
   respondido, e o servidor sai depois, com a notificação `shutdown`; se o
-  cliente fechou também a saída, o que roda é cancelado. Com `shutdown` ou
+  cliente fechou também a saída, o que roda é cancelado. Um `flow.watch`,
+  que não tem fim, para na hora, porque sem a entrada não há `$/cancel`, e
+  responde com o resumo. Com `shutdown` ou
   um sinal, o servidor cancela o que roda, espera até 3 s e sai, com a
   notificação `shutdown` antes (`reason`: `requested`, `signal` ou
   `updated`). Depois de um `update.apply` que trocou os arquivos, ele
@@ -1116,9 +1207,10 @@ no schema; os resultados de operação são os tipos do Core serializados
 | `wave select`, `wave unselect` | `wave-select.json` | o arquivo da escolha e a escolha depois da mudança |
 | `synth` | `synth.json` | os builds feitos antes, o `SynthesisResult` (com as estatísticas do Yosys em `statistics`), com `--svg`, o `SchematicResult` e, com `--open`, o HTML do RTL viewer (`rtl_viewer`) |
 | `report`, `report show` | `report.json` | o identificador, o caminho do `report.txt`, o que a comparação usa (`record`: contexto, estatísticas e tempos) e o texto |
-| `report list` | `report-list.json` | um resumo por relatório, do mais novo para o mais antigo |
+| `report list` | `report-list.json` | um resumo por relatório, do mais novo para o mais antigo, e se a gravação está ligada (`recording`) |
 | `report compare` | `report-compare.json` | os dois relatórios, a síntese e a simulação comparadas (`null` quando não se comparam) e os avisos de contexto |
 | `report clean` | `report-clean.json` | os relatórios apagados, do mais antigo para o mais novo, e quantos ficaram |
+| `report on`, `report off` | `report-recording.json` | a chave depois do comando (`enabled`) e se ela mudou (`changed`) |
 | `tools` | `tools.json` | o bundle, os componentes instalados e os que faltam, cada ferramenta (o caminho ou o erro), o compilador do Verilator (`system_compiler`, com `bundled` verdadeiro no Windows), o Quartus Prime (`quartus`, `null` se não encontrado) e, com `--verify`, os executáveis que não conferem |
 | `learn` e os subcomandos | `learn-*.json` | ver [LEARN.md](LEARN.md) |
 | `fpga boards` | `fpga-boards.json` | as placas, cada uma com o FPGA, o cabo e os sinais com os pinos |
@@ -1132,6 +1224,8 @@ no schema; os resultados de operação são os tipos do Core serializados
 | `uninstall` | `uninstall.json` | a pasta da instalação e se ela já saiu (`false` no Windows, onde o desinstalador termina depois que o `aurora` sai). O que o `uninstall.sh` escreve vai para o stderr |
 | qualquer erro (código 2) | `error.json` | o erro, com o código estável e, quando há, a dica |
 | cada linha do `--events` | `events.json` | um evento do Core, ou a linha final com o resultado ([Eventos](#eventos)) |
+| cada linha do `--events` com `--watch` | `watch-events.json` | um evento do watch, um evento das ferramentas de uma rodada, ou a linha final com o resultado ([Eventos](#eventos)) |
+| `build`, `check` e `sim` com `--watch` | `watch.json` | só na última linha do `--events`: quantas rodadas começaram (`runs`) e como terminou a última que foi até o fim (`last`, `null` se nenhuma). Com `--json`, o watch não roda |
 
 O que o schema não mostra:
 
@@ -1205,6 +1299,31 @@ cortado):
 {"event":"result","result":{"builds":[],"simulation":{"top":"contador_tb","simulator":"icarus","status":"succeeded","...":"..."},"outputs":[],"surfer_pid":null}}
 ```
 
+Com `--watch` ([Modo watch](#modo-watch)), entre os eventos das ferramentas
+vêm os do watch, também com o tipo em `event` e sem nome repetido:
+`watching` (os arquivos vigiados, no começo e quando a lista muda),
+`changed`, `run_started` (o número da rodada e os arquivos que a
+dispararam), `phase`, `built` (o `BuildResult` de cada processador) e
+`blocked`, e o fim de cada rodada, um de `run_finished` (com o resultado do
+fluxo em `outcome`), `run_cancelled` ou `run_error`. Antes da linha final
+vem `stopped`, com o erro quando o projeto sumiu, e a linha final traz o
+resumo do `watch.json` ou o erro que parou o comando. As linhas que as
+ferramentas escrevem (`output`) só vêm com `-v`. Cada linha confere com
+`docs/schema/watch-events.json`. Os eventos são os do core
+([API.md, seção 5.11.1](API.md#5111-o-modo-watch-watchruntoolchain-projeto-flowrequest-watchoptions-eventos-control---resultwatchsummary)).
+
+```
+{"event":"watching","inputs":["/home/eu/contador/contador.spf","/home/eu/contador/rtl/contador.v","/home/eu/contador/rtl/contador_tb.v"]}
+{"event":"run_started","run":1,"trigger":[]}
+{"event":"phase","run":1,"phase":"simulate"}
+{"event":"step_started","step":"elaborate","tool":"iverilog","command":{"...":"..."}}
+{"event":"step_finished","step":"elaborate","tool":"iverilog","termination":{"kind":"exited","value":0},"duration_ms":118}
+{"event":"step_started","step":"simulate","tool":"vvp","command":{"...":"..."}}
+{"event":"step_finished","step":"simulate","tool":"vvp","termination":{"kind":"exited","value":0},"duration_ms":53}
+{"event":"run_finished","run":1,"outcome":{"flow":"simulate","command":"aurora --events sim --watch","status":"succeeded","...":"..."}}
+{"event":"changed","paths":["/home/eu/contador/rtl/contador.v"]}
+{"event":"run_started","run":2,"trigger":["/home/eu/contador/rtl/contador.v"]}
+```
 
 ### Interromper
 
@@ -1213,9 +1332,12 @@ cancelam o comando: a AURORA encerra a ferramenta que está rodando, com tudo
 o que ela iniciou, não começa os passos seguintes e mostra o que chegou a
 rodar, com o título `cancelled after <tempo>, <ferramenta> stopped`. O código
 de saída é 130. Com `--json` e `--events`, o objeto do resultado sai do
-mesmo jeito. Um segundo sinal sai na hora, também com 130. No `aurora serve`,
-no `aurora mcp` e no `aurora chat`, o segundo sinal não sai na hora; o `serve` e
-o `mcp`, no primeiro, cancelam o que roda, esperam até 3 s e saem com 0.
+mesmo jeito. No `--watch`, o sinal é o jeito de sair: cancela a rodada em
+andamento, o texto termina com `Watch stopped after <n> runs`, e o
+`--events`, com o resumo na linha final. Um segundo sinal sai na hora,
+também com 130. No `aurora serve`, no `aurora mcp` e no `aurora chat`, o
+segundo sinal não sai na hora; o `serve` e o `mcp`, no primeiro, cancelam o
+que roda, esperam até 3 s e saem com 0.
 
 `install`, `update` e `uninstall` param no primeiro sinal antes de
 mudar a instalação (entre um download e outro, ou depois da pergunta),

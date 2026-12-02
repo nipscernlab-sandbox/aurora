@@ -1713,6 +1713,7 @@ let record = history::record(&project, &toolchain, &operation)?;   // run-000042
     report.txt     o relatório, para gente
     record.json    o que a comparação usa (RunRecord)
   sequence         o último número reservado
+  recording-off    só com a gravação desligada
 ```
 
 O número só cresce, e o de um relatório apagado não volta. A pasta é
@@ -1724,6 +1725,14 @@ Apagar é em dois passos, para a interface mostrar e confirmar antes:
 `plan_cleanup` escolhe, sem apagar, e `remove` apaga exatamente a lista
 escolhida. Um relatório gravado entre os dois não sai sem ter sido mostrado.
 
+A gravação tem uma chave por projeto: `set_recording(&project, false)`
+desliga, e os fluxos param de gravar até ela voltar; o histórico que já
+existe fica. A chave é o arquivo `recording-off` na pasta do histórico, e
+não o `.spf`, porque o `.spf` vai para o git e a chave é escolha de quem
+trabalha naquela cópia. A limpeza não mexe nela. Uma rodada decide por
+conta própria com `FlowOptions::report` (5.11): `Some(false)` não grava e
+`Some(true)` grava mesmo com a chave desligada.
+
 ```rust
 use aurora_core::history::{self, Cleanup};
 
@@ -1734,7 +1743,9 @@ let removed = history::remove(&project, &doomed)?;
 
 | Função | Faz |
 |---|---|
-| `record(&Project, &Toolchain, &Operation) -> Result<RunRecord>` | grava e devolve o relatório |
+| `record(&Project, &Toolchain, &Operation) -> Result<RunRecord>` | grava e devolve o relatório; não olha a chave do projeto, que é dos fluxos |
+| `recording(&Project) -> bool` | se os fluxos gravam relatório no projeto: a chave, ligada por padrão |
+| `set_recording(&Project, bool) -> Result<bool>` | liga ou desliga a chave e diz se ela mudou (`aurora report on` e `off`, `history.set_recording`) |
 | `list(&Project) -> Result<Vec<RunSummary>>` | os relatórios, do mais novo para o mais antigo; um `record.json` ilegível aparece com `readable: false` |
 | `load(&Project, id)`, `latest(&Project)` | um relatório (`run-000042` ou `42`), o mais novo |
 | `report_text(&Project, id)`, `report_path(&Project, id)` | o `report.txt` e onde ele fica |
@@ -1935,8 +1946,11 @@ Result<FlowOutcome>`. As decisões de interface são parâmetros de
 onda abre em janela ou não (`wave: WavePolicy`), quem abre o RTL viewer
 (`viewer_opener`), quantos valores de cada porta de saída o resultado
 leva (`port_values_limit`; sem ele, todos, e o `count` de cada porta diz
-o total). O `progress` recebe [`Progress`]: a fase que começou
-(`Phase`), cada processador compilado, a onda aberta. O [`FlowOutcome`]
+o total), se a rodada grava relatório (`report`; sem ele, a chave do
+projeto, 5.9). O `progress` recebe [`Progress`]: a fase que começou
+(`Phase`), cada processador compilado, a onda aberta, o relatório gravado
+(`Recorded`) ou não gravado de propósito (`NotRecorded`, com o motivo:
+`Off`, a chave do projeto, ou `Asked`, a rodada). O [`FlowOutcome`]
 tem `status` explícito (`succeeded`, `failed`, `cancelled`, `timed_out`,
 `crashed`, `incomplete`) e `succeeded`, e as partes que o fluxo produziu
 (`builds`, `registered`, `check`, `lint_missing`, `hierarchy`, `not_built`,
@@ -2025,6 +2039,111 @@ campos da variante, quando há: `available`, `files`, `path`, `reason`,
 ...), os dois últimos omitidos no JSON quando não há. É o `error` do
 `--json` da CLI, o `error.data` do `aurora serve` e o que vai dentro de um
 `FlowOutcome` (`schematic_error`, `rtl_viewer_error`, `wave_error`).
+
+### 5.11.1 O modo watch: `watch::run(&Toolchain, projeto, &FlowRequest, &WatchOptions, eventos, &Control) -> Result<WatchSummary>`
+
+O watch roda um fluxo de novo a cada gravação dos arquivos que ele lê, como
+o `--watch` do `cargo` e do `aurora learn`. Mora no core para que o
+terminal e a IDE vigiem do mesmo jeito. A CLI o chama no `--watch` de
+`build`, `check` e `sim` ([CLI.md](CLI.md#modo-watch)), e o `aurora serve`
+no método `flow.watch` ([PROTOCOL.md](PROTOCOL.md#metodo-flow-watch)), pela
+fila do projeto (`watch::run_queued`, no fim desta seção).
+
+```rust
+use aurora_core::flows::FlowRequest;
+use aurora_core::watch::{self, WatchOptions};
+
+let request = FlowRequest::Simulate {
+    processor: Some("soma".into()),
+    testbench: None,
+    simulator: Simulator::Verilator,
+    fast: true,
+    timeout_s: None,
+    open_wave: false,
+};
+let options = WatchOptions::new("aurora sim -p soma --fast --watch");
+// Bloqueia até o Control ser cancelado (o Ctrl+C, o botão de parar).
+let summary = watch::run(&toolchain, "/p/demo", &request, &options, &|event| {
+    println!("{}", serde_json::to_string(&event).unwrap());
+}, &control)?;
+```
+
+Roda `build`, `check` e `simulate`. Outro fluxo é `unsupported`, e uma
+simulação com `open_wave` é `invalid_parameter`, porque cada gravação
+abriria uma janela. Esses erros, um projeto que não abre e um processador
+que não existe voltam antes de qualquer evento. A primeira rodada roda ao
+começar; depois, cada gravação agenda outra. O `Project` é aberto a cada
+rodada e solto entre elas, e cada rodada é o `flows::run` de sempre, sem
+abrir a onda.
+
+**O que vigia.** Só o que o pedido lê. De cada processador, a pasta dele
+sem a pasta de saída: o fonte, os `input_N.txt`, os arrays e os cabeçalhos.
+Da simulação do projeto, os sintetizáveis e o testbench do `.spf`, sem o
+Verilog e o testbench que o YANC gera (a rodada os regrava ao compilar), e,
+num testbench cocotb, os `.py` da pasta dele. Da verificação,
+os arquivos do `.spf` com o Verilog gerado. E sempre o `.spf`. Arquivos
+ocultos e temporários de editor (`.swp`, `#x#`, `x~`) ficam de fora, e o
+que a rodada gera nunca dispara outra. A lista é refeita depois de cada
+rodada, porque o `.spf` pode ter mudado.
+
+**Como percebe a gravação.** Pela data de modificação e pelo tamanho, lidos
+a cada 250 ms, sem o crate `notify`. A rodada começa depois de
+`debounce_ms` sem gravação nova, e um editor que trunca e depois escreve
+dispara uma rodada só.
+
+**Gravar durante a rodada** a cancela e agenda outra. A exceção é a
+compilação do modelo do Verilator (`Step::Verilate`): ela vai até o fim, a
+execução não começa, e a rodada seguinte pega a mudança. Cancelar ali faria
+a próxima compilação recomeçar do zero.
+
+**Projeto ocupado** por outra operação da AURORA, deste ou de outro
+processo (`operation_in_progress`): a rodada avisa `blocked` uma vez e
+tenta de novo a cada segundo. **Erro numa rodada**, como um `.spf` inválido
+no meio da edição: `run_error`, e o watch continua. Só um projeto que
+sumiu encerra o watch, com o erro.
+
+As opções, [`WatchOptions`]: `command`, o comando de cada rodada, para o
+resultado e o relatório; `debounce_ms`, 300; `report`, `false` por padrão,
+porque uma rodada por gravação encheria o histórico (`true` grava; `null`
+segue a chave do projeto, 5.9); `run_timeout_s`, 60, o prazo da simulação
+de uma rodada cujo pedido não traz `timeout_s`, para que um testbench sem
+`$finish` termine como `timed_out` em vez de prender o watch (`null`, sem
+prazo; a compilação nunca tem prazo); `output`, `false`, e aí as linhas das
+ferramentas não chegam ao `Control`, só o começo e o fim de cada passo, e o
+`vvp` guarda a saída em buffer, que é mais rápido; `port_values_limit`, 0,
+só a contagem de cada porta (`null`, todos os valores). Em JSON, um campo
+ausente tem o padrão, e `null` é a escolha explícita.
+
+Os eventos, [`WatchEvent`], em JSON com o tipo em `event`, como os eventos
+das ferramentas (5.8), e sem nome repetido entre os dois: `watching` (a
+lista vigiada, no começo e quando muda), `changed`, `run_started` (o número
+da rodada e o que a disparou), `phase` (uma vez por fase em cada rodada),
+`built`, `blocked` e o fim de cada rodada, que é um de `run_finished` (com o
+`FlowOutcome`), `run_cancelled` ou `run_error`. O último é sempre
+`stopped`, com o erro quando o projeto sumiu. O começo e o fim de cada
+passo das ferramentas chegam pelo `Control`, como em qualquer operação.
+`eventos` é chamada de mais de uma thread do watch, uma chamada de cada
+vez. [`WatchSummary`] diz quantas rodadas começaram e como terminou a
+última que foi até o fim.
+
+**Na fila de um servidor.** Quem atende outros pedidos do mesmo projeto
+enquanto o watch roda, como o `aurora serve`, chama
+`watch::run_queued(|| bundle, projeto, &FlowRequest, &WatchOptions,
+eventos, &Control, &fila)`. A fila, [`Queue`], é a dos pedidos do projeto,
+que rodam um de cada vez. Cada tentativa de rodada espera a vez nela
+(`Queue::turn`) e a segura enquanto roda. Um pedido que chega à fila com a
+rodada rodando marca a vez ([`Turn`], `wanted`, lido a cada 50 ms), e a
+rodada para como numa gravação: na hora, menos durante a compilação do
+modelo do Verilator, que vai até o fim. Ela volta para a fila, atrás do
+pedido, e roda de novo depois dele como a mesma rodada: sem outro
+`run_started` e sem repetir as fases já avisadas. Esperando a vez, avisa
+`blocked` uma vez, com o nome do projeto em `operation`. Se uma gravação
+chegou no meio, vale a gravação: `run_cancelled` e uma rodada nova. Assim
+um pedido não espera a rodada automática terminar (no máximo, a compilação
+do modelo) nem acha o projeto travado por ela. O bundle vem de uma função,
+chamada depois de conferir o pedido e o projeto, como no
+`flows::run_with`: um pedido errado dá o erro dele, e não o de um bundle
+que falta.
 
 ### 5.12 Controle de versão: o crate `aurora-git`
 
