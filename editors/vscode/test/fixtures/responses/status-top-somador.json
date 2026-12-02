@@ -83,5 +83,6 @@
       "built": false
     }
   ],
-  "issues": []
+  "issues": [],
+  "reports_enabled": true
 }
