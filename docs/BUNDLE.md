@@ -205,7 +205,10 @@ onde estão as VPIs, o `verilator.cpp` do cocotb e a biblioteca do Python.
 O `vvp` carrega a VPI com o ambiente que ela descreve; no Verilator, a VPI
 entra na ligação do modelo, que roda com o mesmo ambiente. No Windows o
 cocotb do MSYS2 traz a VPI do Verilator estática (`libcocotbvpi_verilator.a`).
-O cocotb no Verilator foi testado no Windows; no Linux e no macOS, não.
+O cocotb no Verilator é testado no Windows e no Linux; no macOS, não. No
+Linux ele pede a glibc 2.38, como a ligação da simulação de VHDL: as
+bibliotecas do OSS CAD Suite foram compiladas com uma glibc mais nova que a
+do Ubuntu 22.04.
 Quem rodar à mão com o Verilator tem de passar ao `make` o Python do pacote
 (`PYTHON3=oss-cad-suite/bin/tabbypy3`, no `MAKEFLAGS`, por exemplo): sem
 isso, o `verilated.mk` chama o `python3` do sistema com o `PYTHONHOME` do

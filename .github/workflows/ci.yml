@@ -62,7 +62,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          # Não o 22.04 dos instaladores: o cocotb com o Verilator e o GHDL do
+          # OSS CAD Suite só ligam com a glibc 2.38 ou mais nova.
+          - os: ubuntu-24.04
             platform: linux-x64
           - os: windows-2022
             platform: windows-x64

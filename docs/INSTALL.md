@@ -44,9 +44,12 @@ Para compilar o Studio do código-fonte, veja o repositório dele,
 [nipscernlab-sandbox/aurora-ide](https://github.com/nipscernlab-sandbox/aurora-ide)
 (o `docs/DEVELOPMENT.md` de lá tem as dependências do Tauri por sistema).
 
-O mínimo de Linux é o da distribuição em que o CI compila (`ubuntu-22.04`);
-o de macOS, o dos binários do OSS CAD Suite. O instalador avisa quando o
-WebView do Studio falta, sem deixar de instalar.
+O mínimo de Linux é o da distribuição em que os instaladores são montados
+(`ubuntu-22.04`). A simulação de VHDL e a de cocotb com o Verilator pedem
+mais: a glibc 2.38 (Ubuntu 24.04, por exemplo), porque as bibliotecas do OSS
+CAD Suite não ligam com uma mais antiga. O mínimo de macOS é o dos binários
+do OSS CAD Suite. O instalador avisa quando o WebView do Studio falta, sem
+deixar de instalar.
 
 ## Quem tem o Lace
 
