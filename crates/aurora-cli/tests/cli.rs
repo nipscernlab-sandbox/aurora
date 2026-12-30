@@ -1639,7 +1639,7 @@ fn wave_without_argument_uses_the_project_waveform() {
         .env("AURORA_TOOLCHAIN", &tc)
         .assert()
         .code(2)
-        .stderr(predicate::str::contains("simulate first with: aurora sim"));
+        .stderr(predicate::str::contains("Simulate first with: aurora sim"));
 
     let sim = json(
         aurora_in(&root)

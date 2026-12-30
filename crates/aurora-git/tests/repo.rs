@@ -158,8 +158,14 @@ fn a_commit_without_identity_says_so() {
     sh(&top, &["config", "user.useConfigOnly", "true"]);
     std::fs::write(top.join("a.v"), "mudou").unwrap();
     let result = commit(&git, &top, &CommitOptions::new("Sem nome"));
-    // Com nome e e-mail na configuração global da máquina, o commit passa.
-    let global = sh(&top, &["config", "--global", "--get-regexp", "^user\\."]);
+    // Com nome e e-mail na configuração global da máquina, o commit passa. Sem
+    // nenhum, o git sai com 1: não é erro.
+    let output = Command::new("git")
+        .args(["config", "--global", "--get-regexp", "^user\\."])
+        .current_dir(&top)
+        .output()
+        .unwrap();
+    let global = String::from_utf8_lossy(&output.stdout);
     if global.contains("user.name") && global.contains("user.email") {
         return;
     }

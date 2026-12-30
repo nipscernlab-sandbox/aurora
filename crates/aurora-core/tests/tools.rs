@@ -920,7 +920,10 @@ fn cocotb_testbench_runs_its_tests_on_verilator() {
     let result = simulate_project(&toolchain, &project, &verilator, &Control::default()).unwrap();
     assert_eq!(result.status, Status::Failed, "{result:#?}");
     assert_eq!(result.simulator, Simulator::Verilator);
-    let tests = result.tests.as_ref().unwrap();
+    let tests = result
+        .tests
+        .as_ref()
+        .unwrap_or_else(|| panic!("{result:#?}"));
     assert_eq!((tests.passed, tests.failed), (1, 1), "{tests:?}");
     let error = result
         .diagnostics
