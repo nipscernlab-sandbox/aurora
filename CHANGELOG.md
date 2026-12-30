@@ -111,6 +111,13 @@ Verilog e VHDL; cada simulação roda numa linguagem só.
   mais: a thread que lê as ordens do stdin travava o mutex da placa depois
   de ela sair de escopo no fim do `main`. As ordens agora ficam numa caixa
   que a thread também segura (desde a 1.1.0).
+- Um fonte Verilog ou VHDL salvo em Windows-1252, mesmo com o acento só num
+  comentário, parava `aurora add`, `check`, `hierarchy`, `sim` e `synth` com
+  `stream did not contain valid UTF-8`. O núcleo agora o lê como
+  Windows-1252, avisa com o nome do arquivo e a linha, e segue sem mudá-lo.
+  Um C± nessa codificação perdia o `#NUBITS` na conferência das entradas da
+  simulação, que usava 32 bits. Contrato, compatível: o campo `warnings` em
+  `AddedFile`; o `PROTOCOL_VERSION` continua 2.
 
 ## 1.1.0 (2026-11-09)
 

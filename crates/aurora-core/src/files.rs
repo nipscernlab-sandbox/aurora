@@ -119,6 +119,9 @@ pub struct AddedFile {
     /// Virou o módulo de topo (era o primeiro sintetizável) ou o testbench
     /// escolhido.
     pub selected: bool,
+    /// Avisos sobre o arquivo, em inglês: um que não está em UTF-8 entra no
+    /// projeto, lido como Windows-1252, com o aviso. O arquivo não muda.
+    pub warnings: Vec<String>,
 }
 
 /// Para onde [`Project::reorder_file`] leva um arquivo na lista dele. Em
@@ -233,7 +236,8 @@ impl Project {
             std::fs::write(&path, text).map_err(AuroraError::io("Creating file", &path))?;
             role
         } else {
-            let text = std::fs::read_to_string(&path).map_err(AuroraError::io("Reading", &path))?;
+            let text =
+                crate::encoding::read_source(&path).map_err(AuroraError::io("Reading", &path))?;
             declares_module = !units_in(&path, &text).is_empty();
             if testbench || python {
                 FileRole::Testbench
@@ -263,12 +267,20 @@ impl Project {
             }
             _ => self.selected(role).as_ref() == Some(&path),
         };
+        // A codificação de um `.py` é assunto do Python.
+        let warnings = (!created && !python)
+            .then(|| crate::encoding::warning(&path))
+            .flatten()
+            .map(|(message, _)| message)
+            .into_iter()
+            .collect();
         Ok(AddedFile {
             path,
             role,
             language,
             created,
             selected,
+            warnings,
         })
     }
 
@@ -364,6 +376,7 @@ impl Project {
                     role,
                     created: false,
                     selected,
+                    warnings: Vec::new(),
                 });
             }
         }
@@ -444,7 +457,7 @@ impl Project {
             .files(FileRole::Synthesizable)
             .into_iter()
             .filter(|f| crate::hdl::is_vhdl(&f.path))
-            .filter_map(|f| std::fs::read_to_string(&f.path).ok())
+            .filter_map(|f| crate::encoding::read_source(&f.path).ok())
             .flat_map(|text| crate::vhdl::entities(&text))
             .collect();
         wanted.iter().find_map(|name| {
@@ -476,7 +489,7 @@ impl Project {
             let declaring: Vec<Utf8PathBuf> = files
                 .iter()
                 .filter(|f| {
-                    std::fs::read_to_string(f)
+                    crate::encoding::read_source(f)
                         .is_ok_and(|t| crate::verilog::modules_in(&t).contains(module))
                 })
                 .cloned()
@@ -553,7 +566,7 @@ impl Project {
         let mut available: Vec<String> = Vec::new();
         let mut declaring = Vec::new();
         for file in self.files(FileRole::Synthesizable) {
-            let Ok(text) = std::fs::read_to_string(&file.path) else {
+            let Ok(text) = crate::encoding::read_source(&file.path) else {
                 continue;
             };
             let modules = units_in(&file.path, &text);
@@ -605,7 +618,8 @@ impl Project {
             .as_str()
             .filter(|m| !m.is_empty())
         {
-            let text = std::fs::read_to_string(&file).map_err(AuroraError::io("Reading", &file))?;
+            let text =
+                crate::encoding::read_source(&file).map_err(AuroraError::io("Reading", &file))?;
             if let Some(found) = units_in(&file, &text)
                 .into_iter()
                 .find(|m| same_unit(&file, m, chosen))
@@ -674,7 +688,7 @@ impl Project {
                 } else if (crate::hdl::is_verilog(&path)
                     || crate::hdl::is_vhdl(&path)
                     || (crate::cocotb::is_testbench(&path)
-                        && std::fs::read_to_string(&path)
+                        && crate::encoding::read_source(&path)
                             .is_ok_and(|t| t.contains("@cocotb.test"))))
                     && !registered.contains(&path)
                 {
@@ -1607,7 +1621,7 @@ const TOP_MODULE_KEY: &str = "topLevelModule";
 /// O módulo de um arquivo: o único que ele declara, ou o que tem o nome dele.
 /// Num VHDL, a entidade, pela mesma regra, sem diferenciar maiúsculas.
 pub(crate) fn module_of(file: &Utf8Path) -> Result<String> {
-    let text = std::fs::read_to_string(file).map_err(AuroraError::io("Reading", file))?;
+    let text = crate::encoding::read_source(file).map_err(AuroraError::io("Reading", file))?;
     let modules = units_in(file, &text);
     let stem = file.file_stem().unwrap_or_default();
     if let [only] = modules.as_slice() {
@@ -1743,7 +1757,7 @@ fn rescued(root: &Utf8Path, stored: &str) -> Option<Utf8PathBuf> {
 /// outro dele instancia).
 pub(crate) fn testbench_module_of(file: &Utf8Path) -> Result<String> {
     module_of(file).or_else(|error| {
-        let text = std::fs::read_to_string(file).map_err(AuroraError::io("Reading", file))?;
+        let text = crate::encoding::read_source(file).map_err(AuroraError::io("Reading", file))?;
         if crate::hdl::is_vhdl(file) {
             return match crate::vhdl::design_roots(&[&text]).as_slice() {
                 [one] => Ok(one.clone()),

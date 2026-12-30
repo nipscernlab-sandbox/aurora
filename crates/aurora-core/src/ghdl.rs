@@ -175,7 +175,7 @@ pub(crate) fn verilog_units(project: &Project) -> Vec<String> {
         .files(FileRole::Synthesizable)
         .into_iter()
         .filter(|f| crate::hdl::is_verilog(&f.path))
-        .filter_map(|f| std::fs::read_to_string(&f.path).ok())
+        .filter_map(|f| crate::encoding::read_source(&f.path).ok())
         .flat_map(|text| crate::verilog::modules_in(&text))
         .collect();
     names.extend(project.processors().iter().map(|p| p.name.clone()));
@@ -334,7 +334,7 @@ pub(crate) fn module_name(project: &Project, top: &str) -> String {
 pub(crate) fn design_roots(files: &[Utf8PathBuf]) -> Result<Vec<String>> {
     let mut texts = Vec::new();
     for file in files {
-        texts.push(std::fs::read_to_string(file).map_err(AuroraError::io("Reading", file))?);
+        texts.push(crate::encoding::read_source(file).map_err(AuroraError::io("Reading", file))?);
     }
     let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
     Ok(crate::vhdl::design_roots(&refs))
@@ -408,7 +408,7 @@ impl Index {
             instances: Default::default(),
         };
         for file in files {
-            let Ok(text) = std::fs::read_to_string(file) else {
+            let Ok(text) = crate::encoding::read_source(file) else {
                 continue;
             };
             for entity in crate::vhdl::entities(&text) {

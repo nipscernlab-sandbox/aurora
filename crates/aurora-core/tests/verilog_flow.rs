@@ -2345,3 +2345,125 @@ fn hierarchy_of_a_processor_reaches_the_sapho_library() {
     let err = hierarchy(&toolchain, &project, &options, &Control::default()).unwrap_err();
     assert!(matches!(err, AuroraError::NotBuilt { .. }), "{err}");
 }
+
+// ------------------------------------------------------------ codificação
+
+/// O somador, com um acento em Windows-1252 no comentário e outro num texto.
+const ADDER_1252: &[u8] = b"\
+// m\xF3dulo de soma\r
+(* nota = \"opera\xE7\xE3o\" *)\r
+module soma (input wire [3:0] a, input wire [3:0] b, output wire [4:0] s);\r
+    assign s = a + b;\r
+endmodule\r
+";
+
+/// O testbench dele, com o acento na linha 3.
+const ADDER_TB_1252: &[u8] = b"\
+module soma_tb;\r
+    reg [3:0] a, b; wire [4:0] s;\r
+    // inst\xE2ncia\r
+    soma dut (.a(a), .b(b), .s(s));\r
+    initial begin a = 3; b = 4; #10 $display(\"s=%0d\", s); $finish; end\r
+endmodule\r
+";
+
+/// Os avisos de codificação, com o arquivo e a linha.
+fn encoding_warnings(diagnostics: &[aurora_core::Diagnostic]) -> Vec<(&str, u32)> {
+    diagnostics
+        .iter()
+        .filter(|d| d.message.contains("Windows-1252"))
+        .map(|d| {
+            assert_eq!(d.severity, Severity::Warning);
+            let file = d.file.as_deref().and_then(Utf8Path::file_name).unwrap();
+            (file, d.line.unwrap())
+        })
+        .collect()
+}
+
+/// Um projeto com os dois arquivos em Windows-1252, já registrados.
+fn project_1252() -> (tempfile::TempDir, Project) {
+    let (guard, mut project) = project();
+    let root = project.root().to_owned();
+    std::fs::create_dir_all(root.join("rtl")).unwrap();
+    for (name, bytes) in [("soma.v", ADDER_1252), ("soma_tb.v", ADDER_TB_1252)] {
+        let path = root.join("rtl").join(name);
+        std::fs::write(&path, bytes).unwrap();
+        let added = project.add_hdl(None, &path, false).unwrap();
+        assert_eq!(added.warnings.len(), 1, "{added:?}");
+        assert!(added.warnings[0].contains("Windows-1252"), "{added:?}");
+    }
+    (guard, project)
+}
+
+#[test]
+fn a_windows_1252_file_enters_the_project_with_a_warning() {
+    let (_guard, mut project) = project_1252();
+    assert_eq!(project.top_module().unwrap().as_deref(), Some("soma"));
+    assert_eq!(
+        project.testbench_module().unwrap().as_deref(),
+        Some("soma_tb")
+    );
+    project.set_top("soma").unwrap();
+    let root = project.root().to_owned();
+    assert_eq!(std::fs::read(root.join("rtl/soma.v")).unwrap(), ADDER_1252);
+    // Em UTF-8 não há aviso.
+    let utf8 = write(
+        root.join("rtl/outro.v"),
+        "// módulo\nmodule outro; endmodule\n",
+    );
+    let added = project.add_hdl(None, &utf8, false).unwrap();
+    assert!(added.warnings.is_empty(), "{added:?}");
+}
+
+/// Um acento em Windows-1252 parava `check`, `hierarchy`, `sim` e `synth`
+/// com `stream did not contain valid UTF-8`.
+#[test]
+fn every_flow_reads_a_windows_1252_file_and_warns() {
+    let Some(toolchain) = common::toolchain_with(&[Tool::Iverilog, Tool::Vvp, Tool::Yosys]) else {
+        return;
+    };
+    let (_guard, project) = project_1252();
+    let control = Control::default();
+    let both = [("soma.v", 1), ("soma_tb.v", 3)];
+
+    let checked = check(&toolchain, &project, &CheckOptions::default(), &control).unwrap();
+    assert!(checked.succeeded(), "{checked:#?}");
+    assert_eq!(encoding_warnings(&checked.diagnostics), both);
+    // Um arquivo só: o aviso do testbench, que ficou de fora, não vem.
+    let file = project.root().join("rtl/soma.v");
+    let one = check(
+        &toolchain,
+        &project,
+        &check_options(Some(&file), false),
+        &control,
+    )
+    .unwrap();
+    assert!(one.succeeded(), "{one:#?}");
+    assert_eq!(encoding_warnings(&one.diagnostics), both[..1]);
+
+    let tree = hierarchy(&toolchain, &project, &HierarchyOptions::default(), &control).unwrap();
+    assert!(tree.succeeded(), "{tree:#?}");
+    assert_eq!(encoding_warnings(&tree.diagnostics), both);
+    assert_eq!(tree.testbenches[0].roots[0].children[0].module, "soma");
+
+    let options = SimulationOptions::new(Simulator::Icarus);
+    let sim = simulate_project(&toolchain, &project, &options, &control).unwrap();
+    assert!(sim.succeeded(), "{sim:#?}");
+    assert_eq!(encoding_warnings(&sim.diagnostics), both);
+    let run = sim.steps.iter().find(|s| s.step == Step::Simulate).unwrap();
+    assert!(run.stdout.contains("s=7"), "{}", run.stdout);
+
+    let synth = synthesize(&toolchain, &project, &DesignTarget::TopLevel, &control).unwrap();
+    assert!(synth.succeeded(), "{synth:#?}");
+    assert_eq!(encoding_warnings(&synth.diagnostics), both[..1]);
+    // O texto com acento chega inteiro ao netlist, que é JSON em UTF-8.
+    assert!(read(synth.netlist.as_ref().unwrap()).contains("operação"));
+
+    // Nenhum dos dois arquivos mudou.
+    let root = project.root();
+    assert_eq!(std::fs::read(root.join("rtl/soma.v")).unwrap(), ADDER_1252);
+    assert_eq!(
+        std::fs::read(root.join("rtl/soma_tb.v")).unwrap(),
+        ADDER_TB_1252
+    );
+}

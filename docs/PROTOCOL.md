@@ -1365,6 +1365,7 @@ O que `Project::add_hdl` fez com um arquivo.
 | `language` | [`SourceLanguage`](#tipo-sourcelanguage) \| `null` | sim | A linguagem, pela extensão. |
 | `created` | `boolean` | sim | O arquivo não existia e foi criado a partir do modelo. |
 | `selected` | `boolean` | sim | Virou o módulo de topo (era o primeiro sintetizável) ou o testbench escolhido. |
+| `warnings` | lista de `string` | sim | Avisos sobre o arquivo, em inglês: um que não está em UTF-8 entra no projeto, lido como Windows-1252, com o aviso. O arquivo não muda. |
 
 <a id="tipo-artifact"></a>
 
@@ -2697,7 +2698,7 @@ O resultado de `hierarchy`.
 | `status` | [`Status`](#tipo-status) | sim | `Succeeded` se todas as elaborações deram certo; senão, como terminou a primeira que não deu. |
 | `failed_step` | [`Step`](#tipo-step) \| `null` | sim | `elaborate` quando uma elaboração falhou ou foi cancelada. |
 | `steps` | lista de [`StepReport`](#tipo-stepreport) | sim | Um `iverilog` para o design e um por testbench, na ordem. |
-| `diagnostics` | lista de [`Diagnostic`](#tipo-diagnostic) | sim | Os erros e avisos de todas as elaborações, com arquivo e linha. |
+| `diagnostics` | lista de [`Diagnostic`](#tipo-diagnostic) | sim | Os erros e avisos de todas as elaborações, com arquivo e linha, depois do aviso de cada arquivo que não está em UTF-8. |
 | `artifacts` | lista de [`Artifact`](#tipo-artifact) | sim | Os `.vvp` de cada elaboração. |
 | `duration_ms` | `integer` | sim | Quanto as elaborações levaram juntas, em milissegundos. |
 

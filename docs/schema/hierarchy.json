@@ -45,7 +45,7 @@
       }
     },
     "diagnostics": {
-      "description": "Os erros e avisos de todas as elaborações, com arquivo e linha.",
+      "description": "Os erros e avisos de todas as elaborações, com arquivo e linha,\ndepois do aviso de cada arquivo que não está em UTF-8.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Diagnostic"

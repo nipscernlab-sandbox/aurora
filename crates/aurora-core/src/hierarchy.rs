@@ -75,7 +75,8 @@ pub struct HierarchyResult {
     pub failed_step: Option<Step>,
     /// Um `iverilog` para o design e um por testbench, na ordem.
     pub steps: Vec<StepReport>,
-    /// Os erros e avisos de todas as elaborações, com arquivo e linha.
+    /// Os erros e avisos de todas as elaborações, com arquivo e linha,
+    /// depois do aviso de cada arquivo que não está em UTF-8.
     pub diagnostics: Vec<Diagnostic>,
     /// Os `.vvp` de cada elaboração.
     pub artifacts: Vec<Artifact>,
@@ -304,7 +305,15 @@ pub fn hierarchy(
     let mut status = Status::Succeeded;
     let mut failed_step = None;
     let mut steps = Vec::new();
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = crate::encoding::warnings(
+        project,
+        Tool::Iverilog,
+        targets
+            .iter()
+            .flat_map(|t| &t.files)
+            .chain(&vhdl_design)
+            .chain(&vhdl_testbenches),
+    );
     let mut design_result = None;
     let mut testbenches = Vec::new();
     for target in targets {

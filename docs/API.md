@@ -506,6 +506,15 @@ absoluto, resolvido a partir do diretório atual do shell.
 | `role` | `synthesizable` ou `testbench`: em qual lista ficou |
 | `created` | o arquivo não existia e foi criado a partir do modelo |
 | `selected` | virou o topo (era o primeiro sintetizável) ou o testbench escolhido |
+| `warnings` | avisos sobre o arquivo, em inglês: o de um que não está em UTF-8 |
+
+Um fonte Verilog ou VHDL que não está em UTF-8 é lido como Windows-1252, a
+codificação de muitos editores antigos no Windows, e nunca é regravado. O
+aviso vem em `AddedFile::warnings` e, em `check`, `hierarchy`,
+`simulate_project` e `synthesize`, num `Diagnostic` com o arquivo e a
+primeira linha que não é UTF-8. O Verilog que o build de um processador gera
+e os testbenches em Python ficam sem aviso. Um arquivo em UTF-16, que as
+ferramentas não leem, é recusado com `io`.
 
 `set_top(alvo)` usa `alvo` como arquivo (absoluto ou relativo à raiz) se ele
 existir, registrando-o como sintetizável (um arquivo que estava entre os

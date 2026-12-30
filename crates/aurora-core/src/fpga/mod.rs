@@ -190,7 +190,8 @@ pub fn modules(toolchain: Option<&Toolchain>, project: &Project) -> Result<Vec<S
             .map(|i| i.name)
             .collect();
     for file in crate::ghdl::design_files(project)? {
-        let text = std::fs::read_to_string(&file).map_err(AuroraError::io("Reading", &file))?;
+        let text =
+            crate::encoding::read_source(&file).map_err(AuroraError::io("Reading", &file))?;
         names.extend(crate::vhdl::entities_in(&text));
     }
     Ok(names)
@@ -209,7 +210,8 @@ type VhdlInterface = (
 fn vhdl_interfaces(project: &Project) -> Result<Vec<VhdlInterface>> {
     let mut found = Vec::new();
     for file in crate::ghdl::design_files(project)? {
-        let text = std::fs::read_to_string(&file).map_err(AuroraError::io("Reading", &file))?;
+        let text =
+            crate::encoding::read_source(&file).map_err(AuroraError::io("Reading", &file))?;
         for entity in crate::vhdl::entities(&text) {
             let interface = entity.interface(&file).map_err(|port| (file.clone(), port));
             found.push((entity.name.clone(), interface));

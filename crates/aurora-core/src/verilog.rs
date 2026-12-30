@@ -679,7 +679,7 @@ pub fn read_interfaces_in(
     }
     let mut found = Vec::new();
     for file in files {
-        let text = std::fs::read_to_string(file).map_err(AuroraError::io("Reading", file))?;
+        let text = crate::encoding::read_source(file).map_err(AuroraError::io("Reading", file))?;
         found.extend(interfaces_by_text(&text, file));
     }
     Ok(found)

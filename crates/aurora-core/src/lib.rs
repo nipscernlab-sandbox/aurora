@@ -139,6 +139,7 @@ pub mod cocotb;
 mod control;
 pub mod delivery;
 mod diagnostics;
+mod encoding;
 mod error;
 pub mod experimental;
 mod files;
