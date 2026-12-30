@@ -348,7 +348,7 @@ pub(crate) fn dut(
     testbench: &Utf8Path,
     tool: Tool,
 ) -> Result<(String, Vec<Diagnostic>)> {
-    let source = std::fs::read_to_string(testbench)
+    let source = crate::encoding::read_source(testbench)
         .map_err(AuroraError::io("Reading testbench", testbench))?;
     if let Some(module) = toplevel_directive(&source) {
         return Ok((module, Vec::new()));

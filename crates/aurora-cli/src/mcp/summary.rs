@@ -501,6 +501,12 @@ fn added(value: &Value) -> String {
                 str_of(file, "role")
             ),
         );
+        for warning in file["warnings"].as_array().into_iter().flatten() {
+            line(
+                &mut out,
+                format!("    warning: {}", warning.as_str().unwrap_or_default()),
+            );
+        }
     }
     out
 }

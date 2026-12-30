@@ -1307,6 +1307,13 @@
         "selected": {
           "description": "Virou o módulo de topo (era o primeiro sintetizável) ou o testbench\nescolhido.",
           "type": "boolean"
+        },
+        "warnings": {
+          "description": "Avisos sobre o arquivo, em inglês: um que não está em UTF-8 entra no\nprojeto, lido como Windows-1252, com o aviso. O arquivo não muda.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -1314,7 +1321,8 @@
         "role",
         "language",
         "created",
-        "selected"
+        "selected",
+        "warnings"
       ]
     },
     "FileRole": {
@@ -1453,7 +1461,7 @@
           }
         },
         "diagnostics": {
-          "description": "Os erros e avisos de todas as elaborações, com arquivo e linha.",
+          "description": "Os erros e avisos de todas as elaborações, com arquivo e linha,\ndepois do aviso de cada arquivo que não está em UTF-8.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Diagnostic"

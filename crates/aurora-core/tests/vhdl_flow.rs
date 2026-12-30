@@ -431,3 +431,43 @@ fn each_simulation_of_a_mixed_project_keeps_to_its_language() {
     let error = simulate_project(&toolchain, &project, &ghdl, &Control::default()).unwrap_err();
     assert_eq!(error.code(), "simulator_language");
 }
+
+/// Um acento em Windows-1252 num comentário parava a hierarquia e a escolha
+/// da entidade; o GHDL lê o arquivo como está.
+#[test]
+fn a_windows_1252_vhdl_design_runs_with_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut project = new_project(&dir);
+    let root = project.root().to_owned();
+    for (name, text) in [
+        ("contador.vhd", CONTADOR.to_owned()),
+        ("contador_tb.vhd", testbench("")),
+    ] {
+        let bytes = [b"-- m\xF3dulo\n", text.as_bytes()].concat();
+        std::fs::write(root.join(name), bytes).unwrap();
+        let added = project.add_hdl(None, name, false).unwrap();
+        assert_eq!(added.warnings.len(), 1, "{added:?}");
+    }
+    assert_eq!(project.top_module().unwrap().as_deref(), Some("contador"));
+
+    let Some(toolchain) = common::toolchain_with(&[Tool::Ghdl]) else {
+        return;
+    };
+    let control = Control::default();
+    let warned = |diagnostics: &[aurora_core::Diagnostic]| {
+        diagnostics
+            .iter()
+            .filter(|d| d.message.contains("Windows-1252") && d.tool == Tool::Ghdl)
+            .count()
+    };
+    let checked = check(&toolchain, &project, &CheckOptions::default(), &control).unwrap();
+    assert!(checked.succeeded(), "{checked:#?}");
+    assert_eq!(warned(&checked.diagnostics), 2);
+    let tree = hierarchy(&toolchain, &project, &HierarchyOptions::default(), &control).unwrap();
+    assert!(tree.succeeded(), "{tree:#?}");
+    assert_eq!(warned(&tree.diagnostics), 2);
+    let options = SimulationOptions::new(Simulator::Ghdl);
+    let sim = simulate_project(&toolchain, &project, &options, &control).unwrap();
+    assert!(sim.succeeded(), "{sim:#?}");
+    assert_eq!(warned(&sim.diagnostics), 2);
+}

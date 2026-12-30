@@ -6,7 +6,8 @@
       "role": "synthesizable",
       "language": "verilog",
       "created": true,
-      "selected": false
+      "selected": false,
+      "warnings": []
     }
   ]
 }

@@ -800,7 +800,7 @@ pub(crate) fn decode_text(bytes: &[u8]) -> String {
 /// Um byte da Windows-1252. Os cinco sem caractere (0x81, 0x8D, 0x8F, 0x90 e
 /// 0x9D) ficam com o controle C1 de mesmo número, como no Windows; de 0xA0
 /// em diante, é o Latin-1.
-fn windows_1252(byte: u8) -> char {
+pub(crate) fn windows_1252(byte: u8) -> char {
     const FROM_0X80: [char; 32] = [
         '\u{20AC}', '\u{81}', '\u{201A}', '\u{192}', '\u{201E}', '\u{2026}', '\u{2020}',
         '\u{2021}', '\u{2C6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8D}', '\u{17D}',

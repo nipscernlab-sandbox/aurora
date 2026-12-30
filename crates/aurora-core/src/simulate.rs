@@ -529,7 +529,7 @@ fn check_inputs(
     processor: &Processor,
     testbench: &str,
 ) -> Result<(Vec<Diagnostic>, HashMap<Utf8PathBuf, usize>)> {
-    let source = std::fs::read_to_string(&processor.source).unwrap_or_default();
+    let source = crate::encoding::read_source(&processor.source).unwrap_or_default();
     let bits = crate::source::declared_nubits(&source, processor.language);
     let (low, high) = (-(1i64 << (bits - 1)), (1i64 << bits) - 1);
     let mut notes = Vec::new();
@@ -706,7 +706,7 @@ pub fn simulate_project(
         });
     }
     let simulator = options.simulator_for(cocotb);
-    let (top, cocotb_notes) = if cocotb {
+    let (top, mut cocotb_notes) = if cocotb {
         crate::cocotb::dut(project, &testbench, simulate_tool(simulator))?
     } else {
         let top = project
@@ -756,6 +756,12 @@ pub fn simulate_project(
         }
     }
 
+    let encoding = crate::encoding::warnings(
+        project,
+        simulate_tool(simulator),
+        files.iter().chain([&testbench]),
+    );
+
     // O `.v` de cada processador lê as memórias e `pc_<nome>_mem.txt` por
     // nome relativo ao CWD da simulação.
     stage_processor_files(project, &run_dir)?;
@@ -777,6 +783,7 @@ pub fn simulate_project(
         if let Some(dump) = &run.dump_module {
             files.push(dump.clone());
         }
+        cocotb_notes.extend(encoding);
         let plan = Plan {
             missing_inputs: Vec::new(),
             top,
@@ -806,6 +813,7 @@ pub fn simulate_project(
     let text = read(&testbench)?;
     let tb_dir = testbench.parent().expect("File has a parent").to_owned();
     let (missing, mut notes) = stage_data_files(&text, &tb_dir, &run_dir, &work)?;
+    notes.extend(encoding);
     let mut missing_inputs = missing;
     missing_inputs.extend(absolute_inputs(&text).into_iter().filter(|p| !p.is_file()));
 
@@ -995,7 +1003,7 @@ fn simulate_vhdl(
         files.push(testbench.to_owned());
     }
 
-    let mut notes = Vec::new();
+    let mut notes = crate::encoding::warnings(project, Tool::Ghdl, &files);
     let selection = if options.fast {
         Vec::new()
     } else {
@@ -1777,7 +1785,7 @@ fn build_completed(verilate: Option<Termination>) -> bool {
 }
 
 fn read(path: &Utf8Path) -> Result<String> {
-    std::fs::read_to_string(path).map_err(AuroraError::io("Reading testbench", path))
+    crate::encoding::read_source(path).map_err(AuroraError::io("Reading testbench", path))
 }
 
 fn copy(from: &Utf8Path, to: &Utf8Path) -> Result<()> {
@@ -2590,6 +2598,24 @@ endmodule
             "22\n"
         );
         assert_eq!(notes.len(), 1);
+    }
+
+    /// Um C± em Windows-1252 perdia o `#NUBITS`, e a conferência usava 32.
+    #[test]
+    fn the_word_size_comes_from_a_windows_1252_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8Path::from_path(dir.path()).unwrap();
+        let mut project = Project::create(root, "p").unwrap();
+        let processor = project
+            .add_processor(&crate::NewProcessor::new("le", crate::Language::Cmm))
+            .unwrap()
+            .clone();
+        std::fs::write(&processor.source, b"// m\xE9dia\n#NUBITS 8\n").unwrap();
+        std::fs::write(processor.dir.join("input_0.txt"), "300\n").unwrap();
+        let tb = "data_in_0 = $fopen(\"../input_0.txt\", \"r\");\n";
+        let (notes, _) = check_inputs(&processor, tb).unwrap();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].message.contains("8-bit word"), "{notes:?}");
     }
 
     #[test]

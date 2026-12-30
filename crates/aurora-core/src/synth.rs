@@ -320,6 +320,22 @@ pub fn check(
         }
         return Err(AuroraError::EmptyProject(project.spf_path().to_owned()));
     }
+    // Com um arquivo pedido, só ele e o design da linguagem dele importam.
+    let requested = options
+        .file
+        .as_ref()
+        .map(|file| crate::paths::normalize(&project.root().join(file)));
+    let read: Vec<&Utf8PathBuf> = match &requested {
+        Some(file) if crate::hdl::is_vhdl(file) => vhdl_design.iter().chain([file]).collect(),
+        Some(file) => design.iter().chain([file]).collect(),
+        None => design
+            .iter()
+            .chain(&testbenches)
+            .chain(&vhdl_design)
+            .chain(&vhdl_testbenches)
+            .collect(),
+    };
+    let encoding = crate::encoding::warnings(project, Tool::Iverilog, read);
     let library = toolchain.sapho_library(!project.processors().is_empty())?;
     let systemverilog = design
         .iter()
@@ -437,7 +453,8 @@ pub fn check(
                     reason: "The file to check does not exist".into(),
                 });
             }
-            let text = std::fs::read_to_string(&file).map_err(AuroraError::io("Reading", &file))?;
+            let text =
+                crate::encoding::read_source(&file).map_err(AuroraError::io("Reading", &file))?;
             let modules = crate::verilog::modules_in(&text);
             if modules.is_empty() {
                 return Err(AuroraError::ModuleNotFound {
@@ -484,7 +501,7 @@ pub fn check(
         }
     }
 
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = encoding;
     let verilator = options.lint && runner.status == Status::Succeeded && !lint_files.is_empty();
     let verilator = match verilator.then(|| toolchain.tool(Tool::Verilator)) {
         // Sem o Verilator, a verificação vale do mesmo jeito: só o lint fica
@@ -562,7 +579,7 @@ pub(crate) fn design_roots(
 ) -> crate::verilog::DesignRoots {
     let texts: Vec<String> = design
         .iter()
-        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .filter_map(|f| crate::encoding::read_source(f).ok())
         .collect();
     crate::verilog::design_roots(&texts, top)
 }
@@ -702,7 +719,9 @@ pub fn synthesize(
     if status == Status::Succeeded {
         repair_yosys_json(&netlist)?;
     }
-    let mut diagnostics = runner.diagnostics;
+    let mut diagnostics =
+        crate::encoding::warnings(project, Tool::Yosys, design.iter().chain(&vhdl));
+    diagnostics.extend(runner.diagnostics);
     if let Ok(log) = std::fs::read_to_string(&check_log) {
         diagnostics.extend(check_warnings(&log));
     }
@@ -1058,7 +1077,8 @@ pub(crate) fn include_paths(
 /// byte acima de 127 sai como `\uFFFFFFxx` (o `char` com sinal estendido),
 /// o que um leitor de JSON lê como `\uFFFF` seguido de texto, e o
 /// `read_json` do próprio Yosys recusa ("Unsupported \uXXXX sequence").
-/// Os bytes seguidos voltam a ser o texto UTF-8 que eram.
+/// Os bytes seguidos voltam a ser o texto que eram, em UTF-8 ou em
+/// Windows-1252 ([`crate::encoding`]).
 fn repair_yosys_json(netlist: &Utf8Path) -> Result<()> {
     let text =
         std::fs::read_to_string(netlist).map_err(AuroraError::io("Reading netlist", netlist))?;
@@ -1089,7 +1109,7 @@ fn repair_escaped_bytes(text: &str) -> String {
             rest = &rest[at + MARK.len()..];
             continue;
         }
-        out.push_str(&String::from_utf8_lossy(&bytes));
+        out.push_str(&crate::encoding::decode(&bytes));
         rest = tail;
     }
     out.push_str(rest);
@@ -1176,7 +1196,7 @@ fn check_warnings(log: &str) -> Vec<Diagnostic> {
 fn unconditional_recursion(design: &[Utf8PathBuf]) -> Vec<Diagnostic> {
     design
         .iter()
-        .filter_map(|f| Some((f, std::fs::read_to_string(f).ok()?)))
+        .filter_map(|f| Some((f, crate::encoding::read_source(f).ok()?)))
         .flat_map(|(file, text)| {
             crate::verilog::unconditional_recursion(&text)
                 .into_iter()
@@ -1202,7 +1222,7 @@ fn unconditional_recursion(design: &[Utf8PathBuf]) -> Vec<Diagnostic> {
 fn recursion_hint(design: &[Utf8PathBuf]) -> Vec<Diagnostic> {
     let texts: Vec<(Utf8PathBuf, String)> = design
         .iter()
-        .filter_map(|f| Some((f.clone(), std::fs::read_to_string(f).ok()?)))
+        .filter_map(|f| Some((f.clone(), crate::encoding::read_source(f).ok()?)))
         .collect();
     texts
         .iter()

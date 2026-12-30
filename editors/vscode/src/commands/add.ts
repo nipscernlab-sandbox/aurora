@@ -35,6 +35,12 @@ export async function addFiles(
     );
     if (run.status === 'succeeded') {
       vscode.window.setStatusBarMessage(`$(add) AURORA: ${describeAdded(run.result.files)}`, 8000);
+      // Uma AURORA até a 1.1.0 não manda o campo.
+      for (const file of run.result.files) {
+        for (const warning of file.warnings ?? []) {
+          void vscode.window.showWarningMessage(`AURORA: ${basename(file.path)}: ${warning}`);
+        }
+      }
       for (const file of run.result.files.filter((f) => f.created)) {
         await vscode.window.showTextDocument(vscode.Uri.file(file.path), { preview: false });
       }

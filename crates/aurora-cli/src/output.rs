@@ -272,7 +272,11 @@ impl Output {
         } else {
             String::new()
         };
-        println!("{what} {how}: {}{mark}", relative(&file.path, root));
+        let path = relative(&file.path, root);
+        println!("{what} {how}: {path}{mark}");
+        for warning in &file.warnings {
+            self.warning(&format!("{path}: {warning}"));
+        }
     }
 
     /// Os arquivos de `aurora remove`, como foram digitados, e os que não

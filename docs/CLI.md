@@ -85,6 +85,11 @@ testbench. Um arquivo fica numa lista só: registrado de novo com outro
 papel, ele muda de lista. Um `.py` é sempre testbench: um testbench cocotb,
 como na AURORA (ver [Testbench cocotb](#testbench-cocotb)).
 
+**Arquivo que não está em UTF-8:** um `.v`, `.sv` ou `.vhd` salvo em
+Windows-1252 funciona, com um aviso no `add`, no `check`, no `hierarchy`, no
+`sim` e no `synth` que diz o arquivo. A AURORA não muda o arquivo: para o
+aviso sumir, salve-o em UTF-8 no editor.
+
 **Arquivo novo:** `aurora add` o cria a partir de um modelo. É testbench com
 `--tb` ou quando o nome tem `tb`, `test` ou `testbench` como palavra
 (`alu_tb.v`, `tb_alu.v`, `test_alu.v`; `contest.v` e `latest.v` não);

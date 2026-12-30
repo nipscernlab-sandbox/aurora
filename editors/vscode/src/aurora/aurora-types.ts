@@ -3035,6 +3035,11 @@ export interface AddedFile {
    * escolhido.
    */
   selected: boolean;
+  /**
+   * Avisos sobre o arquivo, em inglês: um que não está em UTF-8 entra no
+   * projeto, lido como Windows-1252, com o aviso. O arquivo não muda.
+   */
+  warnings: string[];
 }
 /**
  * O resultado de [`build`]. Ver o módulo `pipeline` para os campos comuns a
@@ -5906,7 +5911,8 @@ export interface HierarchyResult {
    */
   steps: StepReport[];
   /**
-   * Os erros e avisos de todas as elaborações, com arquivo e linha.
+   * Os erros e avisos de todas as elaborações, com arquivo e linha,
+   * depois do aviso de cada arquivo que não está em UTF-8.
    */
   diagnostics: Diagnostic[];
   /**
