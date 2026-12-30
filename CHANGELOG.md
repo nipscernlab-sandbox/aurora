@@ -118,6 +118,11 @@ Verilog e VHDL; cada simulação roda numa linguagem só.
   Um C± nessa codificação perdia o `#NUBITS` na conferência das entradas da
   simulação, que usava 32 bits. Contrato, compatível: o campo `warnings` em
   `AddedFile`; o `PROTOCOL_VERSION` continua 2.
+- No Linux e no macOS, a simulação rápida e a placa virtual falhavam num
+  projeto dentro de uma pasta com espaço no nome, como `Área de Trabalho`: o
+  Verilator recusava compilar ali.
+- No Linux e no macOS, o erro de um teste cocotb que falha agora traz a
+  mensagem do `assert`.
 
 ## 1.1.0 (2026-11-09)
 

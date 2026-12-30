@@ -847,8 +847,11 @@ fn parse_results(text: &str, testbench: &Utf8Path) -> std::result::Result<Vec<Te
         let skipped = case.children().find(|n| n.has_tag_name("skipped"));
         let (status, message, line) = if let Some(failure) = failure {
             let traceback = failure.text().unwrap_or_default();
+            // O cocotb de desenvolvimento do OSS CAD Suite (2.1.0.dev0) grava
+            // `error_msg` e não traz o traceback.
             let message = failure
                 .attribute("message")
+                .or_else(|| failure.attribute("error_msg"))
                 .map(str::trim)
                 .filter(|m| !m.is_empty())
                 .map(str::to_owned)
@@ -1025,6 +1028,19 @@ AssertionError: y = 2
 <testcase name="soma" classname="test_adder" file="/p/test_adder.py" lineno="4" time="0.1" />
 <testcase name="falha" classname="test_adder" file="/p/test_adder.py" lineno="11" time="0.1"><failure /></testcase>
 </testsuite></testsuites>"#;
+
+    /// O do OSS CAD Suite de 2026-10-22: sem traceback, a linha é a do teste.
+    const RESULTS_DEV: &str = r#"<testsuites name="results"><testsuite name="all" package="all">
+<testcase name="falha" classname="test_adder" file="/p/test_adder.py" lineno="11" time="0.1"><failure error_type="AssertionError" error_msg="y = 2" /></testcase>
+</testsuite></testsuites>"#;
+
+    #[test]
+    fn a_failure_without_traceback_keeps_its_message() {
+        let cases = parse_results(RESULTS_DEV, Utf8Path::new("/p/test_adder.py")).unwrap();
+        assert_eq!(cases[0].status, TestStatus::Failed);
+        assert_eq!(cases[0].message.as_deref(), Some("y = 2"));
+        assert_eq!(cases[0].line, Some(11));
+    }
 
     #[test]
     fn results_of_both_cocotb_versions() {
