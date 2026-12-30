@@ -2015,13 +2015,9 @@ fn testbench_module_comes_from_contents() {
 
 #[test]
 fn processor_waveform_path_matches_simulation() {
-    let Some(toolchain) = common::toolchain_with(&[
-        Tool::Cmmcomp,
-        Tool::Appcomp,
-        Tool::Asmcomp,
-        Tool::Iverilog,
-        Tool::Vvp,
-    ]) else {
+    let Some(toolchain) =
+        common::toolchain_with(&[Tool::Cmmcomp, Tool::Asmcomp, Tool::Iverilog, Tool::Vvp])
+    else {
         return;
     };
     let (_guard, root) = common::example("soma");
@@ -2039,7 +2035,7 @@ fn processor_waveform_path_matches_simulation() {
     .unwrap();
     assert!(built.succeeded(), "{built:#?}");
     let expected = waveform_path(&project, Some(soma)).unwrap();
-    assert_eq!(expected, soma.temp_dir.join("soma_tb.fst"));
+    assert_eq!(expected, soma.output_dir.join("soma_tb.fst"));
 
     let sim = simulate(
         &toolchain,
@@ -2124,13 +2120,9 @@ fn verilog_only_synthesis_skips_sapho_library() {
 
 #[test]
 fn generated_processor_verilog_can_be_the_top() {
-    let Some(toolchain) = common::toolchain_with(&[
-        Tool::Cmmcomp,
-        Tool::Appcomp,
-        Tool::Asmcomp,
-        Tool::Iverilog,
-        Tool::Yosys,
-    ]) else {
+    let Some(toolchain) =
+        common::toolchain_with(&[Tool::Cmmcomp, Tool::Asmcomp, Tool::Iverilog, Tool::Yosys])
+    else {
         return;
     };
     let (_guard, root) = common::example("soma");
@@ -2296,8 +2288,7 @@ fn hierarchy_of_design_and_each_testbench() {
 
 #[test]
 fn hierarchy_of_a_processor_reaches_the_sapho_library() {
-    let Some(toolchain) =
-        common::toolchain_with(&[Tool::Cmmcomp, Tool::Appcomp, Tool::Asmcomp, Tool::Iverilog])
+    let Some(toolchain) = common::toolchain_with(&[Tool::Cmmcomp, Tool::Asmcomp, Tool::Iverilog])
     else {
         return;
     };
