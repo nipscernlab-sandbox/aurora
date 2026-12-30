@@ -657,7 +657,7 @@ mod tests {
         let delivered = Arc::new(Mutex::new(0usize));
         let count = delivered.clone();
         let dispatcher = Dispatcher::start(limits, move |n| {
-            std::thread::sleep(Duration::from_millis(200));
+            std::thread::sleep(Duration::from_millis(500));
             if let Notification::Events { events } = n {
                 *count.lock().unwrap() += events
                     .iter()
@@ -672,9 +672,11 @@ mod tests {
         for i in 0..40 {
             control.emit(output(Step::Simulate, &format!("linha {i}")));
         }
-        // Com 40 linhas e 20 ms de espera por linha, no máximo um segundo.
+        // Com 40 linhas e 20 ms de espera por linha, cerca de um segundo; quem
+        // esperasse a entrega levaria uns 20. O limite fica no meio porque a
+        // espera se alonga numa máquina carregada.
         assert!(
-            started.elapsed() < Duration::from_secs(3),
+            started.elapsed() < Duration::from_secs(10),
             "{:?}",
             started.elapsed()
         );
