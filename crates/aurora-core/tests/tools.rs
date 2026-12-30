@@ -734,6 +734,11 @@ fn several_processors_simulate_and_synthesize_together() {
     }
 }
 
+/// A linha do erro de `adder_tests`: a do `assert` no Windows; nos outros
+/// sistemas, a do `@cocotb.test()`, porque o cocotb do OSS CAD Suite não
+/// grava o traceback.
+const ADDER_FAILURE_LINE: u32 = if cfg!(windows) { 19 } else { 14 };
+
 /// Um somador com dois testes cocotb; o segundo confere `y` contra
 /// `expected` na linha 19.
 fn adder_tests(expected: u32) -> String {
@@ -818,7 +823,8 @@ fn cocotb_testbench_runs_its_tests_on_icarus() {
         .find(|d| d.severity == Severity::Error)
         .unwrap();
     assert!(error.message.contains("test_somador.vai_um"), "{error:?}");
-    assert_eq!(error.line, Some(19), "{error:?}");
+    assert!(error.message.contains("y = 16"), "{error:?}");
+    assert_eq!(error.line, Some(ADDER_FAILURE_LINE), "{error:?}");
     let wave = result
         .waveform
         .as_ref()
@@ -920,7 +926,10 @@ fn cocotb_testbench_runs_its_tests_on_verilator() {
     let result = simulate_project(&toolchain, &project, &verilator, &Control::default()).unwrap();
     assert_eq!(result.status, Status::Failed, "{result:#?}");
     assert_eq!(result.simulator, Simulator::Verilator);
-    let tests = result.tests.as_ref().unwrap();
+    let tests = result
+        .tests
+        .as_ref()
+        .unwrap_or_else(|| panic!("{result:#?}"));
     assert_eq!((tests.passed, tests.failed), (1, 1), "{tests:?}");
     let error = result
         .diagnostics
@@ -928,7 +937,8 @@ fn cocotb_testbench_runs_its_tests_on_verilator() {
         .find(|d| d.severity == Severity::Error)
         .unwrap();
     assert_eq!(error.tool, Tool::Verilator);
-    assert_eq!(error.line, Some(19), "{error:?}");
+    assert!(error.message.contains("y = 16"), "{error:?}");
+    assert_eq!(error.line, Some(ADDER_FAILURE_LINE), "{error:?}");
     let wave = result.waveform.clone().expect("a onda do teste que falhou");
     assert_eq!(wave.path, root.join("test_somador.vcd"));
     assert_eq!(wave.format, WaveformFormat::Vcd);

@@ -352,9 +352,9 @@ O exemplo é a `0.10.0`, depois da `0.9.0`.
 ### 6.2 Conferir
 
 Na `release/0.10`, com o commit da release. Fora a extensão e o RTL
-viewer, que o `vscode.yml` confere a cada push que os muda, nada disto roda
-sozinho no GitHub hoje: o `release.yml` só monta os instaladores, sem teste
-(seção 11).
+viewer, que o `vscode.yml` confere, e os testes do Rust no Linux e no
+Windows, que o `ci.yml` roda, nada disto roda sozinho no GitHub hoje: o
+`release.yml` só monta os instaladores, sem teste (seção 11).
 
 - As verificações de "Antes de mandar a mudança", do
   [CONTRIBUTING.md](../CONTRIBUTING.md), com o `cargo test --workspace`
@@ -573,9 +573,8 @@ teste: quem confirma que o esquemático funciona lá é o
   assinado e notarizado. Sem isso, o SmartScreen e o Gatekeeper avisam na
   primeira execução (ver [INSTALL.md](INSTALL.md)).
 - **Os testes na release.** O `release.yml` monta e publica sem rodar
-  teste, e a seção 6.2 é feita à mão. Com a fase 1 de
-  [METODOLOGIA.md](METODOLOGIA.md), seção 8, os testes passam a rodar na
-  CI, e o `release.yml` deve exigi-los antes dos instaladores.
+  teste, e a seção 6.2 é feita à mão. O `ci.yml` já roda os testes em cada
+  pull request; falta o `release.yml` exigi-los antes dos instaladores.
 - **Um script de versão**, que troque a versão em todos os lugares do passo
   4 da seção 6.1 e confira que estão iguais, no lugar da lista à mão.
 - **Instaladores antes da tag.** O `installers.yml` só roda chamado pelo

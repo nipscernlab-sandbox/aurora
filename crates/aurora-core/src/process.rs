@@ -1629,8 +1629,9 @@ mod tests {
             on_line: Some(&on_line),
             ..Watch::default()
         };
-        // Uma linha de 200 000 bytes (mais de três leituras), 50 000 curtas,
-        // que chegam em poucos lotes, e a última sem fim de linha.
+        // Uma linha de 200 000 bytes, que passa do LINE_LIMIT e vem em pedaços,
+        // 50 000 curtas, que chegam em poucos lotes, e a última sem fim de
+        // linha.
         let out = super::run(
             &sh("head -c 200000 /dev/zero | tr '\\0' a; echo; seq 50000; printf fim"),
             &watch,
@@ -1638,12 +1639,11 @@ mod tests {
         .unwrap();
         assert!(out.termination.success());
         let seen = seen.into_inner().unwrap();
-        assert_eq!(seen.len(), 1 + 50_000 + 1);
-        assert_eq!(seen[0].len(), 200_000);
-        assert!(seen[0].bytes().all(|b| b == b'a'));
-        assert_eq!(seen[1], "1");
-        assert_eq!(seen[50_000], "50000");
-        assert_eq!(seen[50_001], "fim");
+        let (long, short) = seen.split_at(seen.len() - 50_001);
+        assert_eq!(long.concat(), "a".repeat(200_000));
+        assert_eq!(short[0], "1");
+        assert_eq!(short[49_999], "50000");
+        assert_eq!(short[50_000], "fim");
         assert!(out.stdout.ends_with("50000\nfim"));
     }
 

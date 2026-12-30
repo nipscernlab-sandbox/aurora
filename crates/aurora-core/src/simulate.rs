@@ -1368,14 +1368,10 @@ fn execute(
             // à pasta do modelo e os da toolchain pelo nome curto
             // ([`make_path`]), e no Windows a pasta do modelo vai pelo nome
             // curto dela, que é a mesma pasta. Sem nome curto, fica a recusa
-            // do Verilator, que diz o motivo.
-            if cfg!(windows)
-                && !crate::process::make_safe(plan.work.as_str())
-                && let Some(work) = crate::process::short_path(&plan.work)
-            {
-                verilate = verilate
-                    .arg("-MAKEFLAGS")
-                    .arg(format!("CURDIR={}", make_path(&work.join(&obj_dir_name))));
+            // do Verilator, que diz o motivo. Nos outros sistemas vai `.`:
+            // o `verilated.mk` só usa o `CURDIR` nessa conferência.
+            if let Some(curdir) = make_curdir(&plan.work, &obj_dir_name) {
+                verilate = verilate.arg("-MAKEFLAGS").arg(curdir);
             }
             let mut verilate = verilate
                 .arg("-Wno-fatal")
@@ -1591,6 +1587,20 @@ pub(crate) fn quiet_runtime_warnings(diagnostics: &mut [Diagnostic], bundle: &Ut
     }
 }
 
+/// O `CURDIR` a passar ao `make` quando `work` tem um caminho que ele não
+/// aceita (com espaço): o nome curto da pasta do modelo no Windows, e `.` nos
+/// outros sistemas. `None` quando não precisa, ou sem nome curto no Windows.
+fn make_curdir(work: &Utf8Path, obj_dir: &str) -> Option<String> {
+    if crate::process::make_safe(work.as_str()) {
+        None
+    } else if cfg!(windows) {
+        let short = crate::process::short_path(work)?;
+        Some(format!("CURDIR={}", make_path(&short.join(obj_dir))))
+    } else {
+        Some("CURDIR=.".into())
+    }
+}
+
 /// O Verilator da placa virtual ([`crate::virtual_board`]), rodando em `work`:
 /// um modelo C++ com o `main` gerado (`--cc --exe --build`), o executável
 /// `executable` em `work/obj_dir`. As mesmas flags da simulação rápida, sem
@@ -1625,13 +1635,8 @@ pub(crate) fn board_verilator(
             make_path(&toolchain.bundled_python()?)
         ));
     // A pasta com espaço, como na simulação ([`execute`]).
-    if cfg!(windows)
-        && !crate::process::make_safe(work.as_str())
-        && let Some(short) = crate::process::short_path(work)
-    {
-        verilate = verilate
-            .arg("-MAKEFLAGS")
-            .arg(format!("CURDIR={}", make_path(&short.join(obj_dir))));
+    if let Some(curdir) = make_curdir(work, obj_dir) {
+        verilate = verilate.arg("-MAKEFLAGS").arg(curdir);
     }
     let mut verilate = verilate
         .arg("-Wno-fatal")

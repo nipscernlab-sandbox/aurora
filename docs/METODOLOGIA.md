@@ -303,20 +303,17 @@ proposto aqui; as outras, não.
 - **Um campo de resposta ainda sem tipo.** O `learn` do `FlowOutcome`, a
   correção que o `flow.run` do fluxo `learn` devolve, é um JSON solto: o
   `FlowOutcome` é do core, e o core não conhece o `Grade` do `aurora-learn`.
-- **Os testes Rust não rodam no GitHub.** O `release.yml` só monta os
-  instaladores, e o `vscode.yml` só cobre a extensão. O `ci.yml`, que os
-  rodava nos três sistemas, saiu em 2026-10-06.
+- **Os testes Rust não rodam no macOS.** O `ci.yml` os roda no Linux e no
+  Windows, e o `release.yml` só monta os instaladores.
 
 ### As fases
 
 Cada fase vale sozinha e pode parar ali.
 
-1. **A rede de segurança.** Um `cargo fmt --all` do repositório inteiro,
-   num commit só e sem outra mudança, porque hoje dez arquivos estão
-   fora do `rustfmt`. Depois, CI a cada push e pull request, nos três
-   sistemas: `cargo fmt --check`, `clippy`, os testes sem bundle, o
-   `cargo doc`, a conferência de `docs/schema/` e o typecheck dos dois
-   projetos TypeScript. Um `CODEOWNERS`
+1. **A rede de segurança.** Começada: o `ci.yml` roda, a cada pull request,
+   no Linux e no Windows, o `cargo fmt --check`, o `clippy`, o `cargo doc` e
+   os testes com o bundle, que conferem `docs/schema/`; o `vscode.yml` faz o
+   typecheck da extensão. Faltam o macOS, um piso de cobertura, um `CODEOWNERS`
    para o `aurora-protocol`, `error.rs` e `docs/schema/`, e um modelo de pull
    request com as perguntas da seção 7.
 2. **Um despacho só.** Feita em 2026-10-26, sem o crate `lace-service`

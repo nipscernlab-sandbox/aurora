@@ -1,0 +1,162 @@
+# Os testes do núcleo a cada pull request e a cada mudança na main.
+#
+# - `checks`: formatação, clippy e documentação, sem aviso nenhum, no Linux e
+#   no Windows (cada um compila o código próprio do seu sistema).
+# - `tests`: todos os testes do Rust, com o bundle de verdade, no Linux e no
+#   Windows. O GitHub define CI, e com ela uma ferramenta ausente é falha, não
+#   teste pulado. O teste que abre a janela do surfer-aurora
+#   (AURORA_TEST_GUI) não roda: não há tela no Linux do runner.
+# - `ci`: o resultado dos dois. É a única verificação que a regra da main
+#   precisa exigir, e o nome dela não muda quando a matriz muda.
+#
+# Os instaladores não são montados aqui: são do release.yml. O macOS também
+# fica fora, até se confirmar que o YANC acha as pastas dele lá
+# (docs/PENDENCIAS.md, externo-yanc-exe-dir-macos).
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um commit novo no pull request cancela a execução do anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Fixo: um clippy novo não reprova um pull request que não tem nada com ele.
+  RUST_VERSION: "1.99.1"
+
+jobs:
+  checks:
+    name: checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  tests:
+    name: tests (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Não o 22.04 dos instaladores: o cocotb com o Verilator e o GHDL do
+          # OSS CAD Suite só ligam com a glibc 2.38 ou mais nova.
+          - os: ubuntu-24.04
+            platform: linux-x64
+          - os: windows-2022
+            platform: windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # O bundle.py gera o RTL viewer (npm ci e npm run build).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: packages/rtl-viewer/package-lock.json
+
+      # ------------------------------------------------------------ bundle
+      # Os mesmos downloads fixados em bundle/versions.json, e a mesma chave,
+      # do installers.yml.
+      - name: Cache dos downloads do bundle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .bundle-cache/downloads
+          key: downloads-${{ matrix.platform }}-${{ hashFiles('bundle/versions.json') }}
+
+      - name: Dependências do YANC (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flex bison
+
+      - name: MSYS2, para compilar o YANC (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: MINGW64
+          release: false
+          path-type: inherit
+          install: >-
+            make flex bison git
+            mingw-w64-x86_64-gcc
+
+      - name: Montar o bundle (Linux)
+        if: runner.os == 'Linux'
+        run: python3 scripts/bundle.py --out dist/toolchain
+
+      - name: Montar o bundle (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: python scripts/bundle.py --out dist/toolchain
+
+      # O yanc_regression compara com os casos do próprio YANC, no commit do
+      # bundle.
+      - name: Commit do YANC
+        id: yanc
+        run: |
+          commit=$(python -c "import json; print(json.load(open('bundle/versions.json', encoding='utf-8'))['packages']['yanc']['commit'])")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Fonte do YANC
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: nipscernlab/yanc
+          ref: ${{ steps.yanc.outputs.commit }}
+          path: vendor/yanc
+
+      # ------------------------------------------------------------ testes
+      # Dois por vez: em paralelo sem limite, testes do Verilator falham no
+      # Windows. --no-fail-fast: uma falha não esconde as dos outros.
+      - name: Testes
+        env:
+          AURORA_TEST_BUNDLE: ${{ github.workspace }}/dist/toolchain
+        run: cargo test --workspace --locked --no-fail-fast -- --test-threads=2
+
+  ci:
+    name: ci
+    if: always()
+    needs: [checks, tests]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Tudo passou
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS"
+          test "$CHECKS" = success && test "$TESTS" = success
