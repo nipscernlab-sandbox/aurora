@@ -48,7 +48,7 @@ não diz nada sobre o fluxo das ferramentas.
 
 Não defina a variável `CI` na sua máquina. Com ela definida, a falta do
 bundle ou de uma ferramenta é falha, não teste pulado. O GitHub Actions
-define `CI`, mas hoje não roda os testes do Rust.
+define `CI`, e o `ci.yml` roda os testes do Rust com o bundle inteiro.
 
 ### O bundle, para os testes que rodam ferramentas
 
@@ -288,7 +288,7 @@ a onda.
 | `scripts/bundle.py`, `scripts/binaries.py`, `scripts/installer_art.py` | a montagem do bundle, a leitura de dependências de binários e as imagens do assistente de Windows (`installer/windows/art/`) |
 | `installer/windows/aurora.iss` | o instalador de Windows (Inno Setup) |
 | `install.sh`, `install.ps1` | a instalação em um comando; servidos da `main`, valem assim que chegam nela |
-| `.github/workflows/` | `release.yml` (publica a release numa tag) e o `installers.yml` que ele chama (bundle e instaladores, sem testes); `surfer-aurora.yml` (manual: o surfer-aurora pré-compilado, numa pré-release); `vscode.yml` (a extensão do VS Code e o RTL viewer, a cada push que muda `editors/vscode/`, `packages/rtl-viewer/` ou `docs/schema/`); fora esse, não há CI a cada push |
+| `.github/workflows/` | `ci.yml` (formatação, clippy, documentação e todos os testes do Rust, no Linux e no Windows, a cada pull request e na `main`); `release.yml` (publica a release numa tag) e o `installers.yml` que ele chama (bundle e instaladores, sem testes); `surfer-aurora.yml` (manual: o surfer-aurora pré-compilado, numa pré-release); `vscode.yml` (a extensão do VS Code e o RTL viewer, a cada push que muda `editors/vscode/`, `packages/rtl-viewer/` ou `docs/schema/`) |
 | `docs/` | API, CLI, bundle, instalação, release, metodologia, placas FPGA, `aurora learn`, as pendências de fora da AURORA e o desenho das partes (`img/`) |
 
 ### Como uma operação anda
@@ -727,8 +727,7 @@ explicar uma, ela não está pronta. Instruções locais para assistentes de IA
 ficam em `AGENTS*.md` na raiz, que o `.gitignore` deixa fora do
 repositório.
 
-Hoje a CI não roda esses comandos. O `release.yml` só monta o bundle e os
-instaladores numa tag, e o `vscode.yml` só testa a extensão e o RTL viewer.
-Por isso as verificações acima ficam com quem submete, nos sistemas que
-tiver. A CI a cada push e pull request, nas três plataformas, é a fase 1 da
-proposta em [docs/METODOLOGIA.md](docs/METODOLOGIA.md), seção 8.
+A cada pull request, o `ci.yml` roda a formatação, o clippy, o `cargo doc` e
+todos os testes do Rust no Linux e no Windows, e o `vscode.yml` testa a
+extensão e o RTL viewer. O macOS fica com quem submete, se tiver um, e os
+instaladores só são montados pelo `release.yml`, numa tag.
