@@ -123,6 +123,9 @@ Verilog e VHDL; cada simulação roda numa linguagem só.
   Verilator recusava compilar ali.
 - No Linux e no macOS, o erro de um teste cocotb que falha agora traz a
   mensagem do `assert`.
+- No Linux, um testbench cocotb no Verilator parava sem rodar teste nenhum
+  ("cocotb did not write its results"): o modelo não achava a biblioteca do
+  Python do bundle.
 
 ## 1.1.0 (2026-11-09)
 

@@ -562,6 +562,9 @@ pub(crate) fn prepare(
         ("PYTHONIOENCODING".into(), "utf-8".into()),
         ("TOPLEVEL_LANG".into(), "verilog".into()),
         ("COCOTB_RESULTS_FILE".into(), results.to_string()),
+        // O 1 e o 2 de desenvolvimento do OSS CAD Suite carregam o Python
+        // por ela; sem ela, procuram `libpython3.11.so` no sistema.
+        ("LIBPYTHON_LOC".into(), probe.libpython.clone()),
     ];
     if probe.modern {
         env.push((
@@ -571,7 +574,6 @@ pub(crate) fn prepare(
         env.push(("COCOTB_TOPLEVEL".into(), dut.to_owned()));
         env.push(("COCOTB_TEST_MODULES".into(), module.clone()));
     } else {
-        env.push(("LIBPYTHON_LOC".into(), probe.libpython.clone()));
         env.push(("TOPLEVEL".into(), dut.to_owned()));
         env.push(("MODULE".into(), module.clone()));
     }
