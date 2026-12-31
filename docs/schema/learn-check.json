@@ -333,13 +333,13 @@
           "description": "Todas as amostras erradas desta saída estão em X ou Z: ela não é\natribuída, ou depende de algo que não é.",
           "type": "object",
           "properties": {
-            "output": {
-              "description": "A saída.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "undriven_output"
+            },
+            "output": {
+              "description": "A saída.",
+              "type": "string"
             }
           },
           "required": [
@@ -364,6 +364,10 @@
           "description": "A síntese achou um latch: o sinal guarda o valor quando nenhum ramo\ndo `always` o atribui. Num circuito combinacional, faltou um `else`,\num `default` ou um valor antes do `if`. Pode aparecer com o exercício\nresolvido: a simulação passa, e o circuito não é o que parece.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "latch_inferred"
+            },
             "signal": {
               "description": "O sinal (`modulo.sinal` quando é de um submódulo).",
               "type": "string"
@@ -376,10 +380,6 @@
               ],
               "format": "uint32",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "latch_inferred"
             }
           },
           "required": [

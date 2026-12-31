@@ -21,16 +21,16 @@
           "description": "Os arquivos vigiados: no começo, e de novo depois de uma rodada que\nmudou a lista (um arquivo registrado no `.spf`, um fonte criado).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "watching"
+            },
             "inputs": {
               "description": "Os arquivos, em ordem; um registrado no `.spf` entra mesmo que\nainda não exista.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "watching"
             }
           },
           "required": [
@@ -42,16 +42,16 @@
           "description": "Arquivos vigiados que mudaram, foram criados ou foram apagados.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "changed"
+            },
             "paths": {
               "description": "Os arquivos, em ordem.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "changed"
             }
           },
           "required": [
@@ -63,6 +63,10 @@
           "description": "Uma rodada começou.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_started"
+            },
             "run": {
               "description": "O número da rodada, a partir de 1.",
               "type": "integer",
@@ -75,10 +79,6 @@
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "run_started"
             }
           },
           "required": [
@@ -91,6 +91,10 @@
           "description": "Uma fase da rodada começou ([`Progress::Phase`]). Vem uma vez por fase\nem cada rodada, mesmo quando o projeto ocupado a faz recomeçar.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "phase"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -100,10 +104,6 @@
             "phase": {
               "description": "A fase.",
               "$ref": "#/$defs/Phase"
-            },
-            "event": {
-              "type": "string",
-              "const": "phase"
             }
           },
           "required": [
@@ -116,6 +116,10 @@
           "description": "Um processador da rodada terminou de compilar ([`Progress::Built`]).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "built"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -125,10 +129,6 @@
             "result": {
               "description": "O resultado.",
               "$ref": "#/$defs/BuildResult"
-            },
-            "event": {
-              "type": "string",
-              "const": "built"
             }
           },
           "required": [
@@ -141,6 +141,10 @@
           "description": "O projeto está ocupado e a rodada espera: pela trava de outra\noperação da AURORA, deste ou de outro processo, tentando de novo a\ncada segundo; ou, na fila de um servidor ([`run_queued`]), por um\npedido na frente dela, e roda quando ele acabar. Vem uma vez por\nrodada.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "blocked"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -150,10 +154,6 @@
             "operation": {
               "description": "O nome da trava ocupada, como em `operation_in_progress` (o\nprocessador ou o projeto); na fila, o do projeto.",
               "type": "string"
-            },
-            "event": {
-              "type": "string",
-              "const": "blocked"
             }
           },
           "required": [
@@ -166,6 +166,10 @@
           "description": "A rodada foi até o fim; `outcome.status` diz como (`succeeded`,\n`failed`, `timed_out`).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_finished"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -175,10 +179,6 @@
             "outcome": {
               "description": "O resultado do fluxo.",
               "$ref": "#/$defs/FlowOutcome"
-            },
-            "event": {
-              "type": "string",
-              "const": "run_finished"
             }
           },
           "required": [
@@ -191,15 +191,15 @@
           "description": "A rodada foi cancelada: por uma gravação, e outra rodada vem logo, ou\npelo fim do watch.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_cancelled"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "event": {
-              "type": "string",
-              "const": "run_cancelled"
             }
           },
           "required": [
@@ -211,6 +211,10 @@
           "description": "A AURORA não conseguiu rodar a rodada (um `.spf` inválido no meio da\nedição, um componente que falta); o watch volta a esperar, menos\nquando o projeto sumiu, e aí vem [`WatchEvent::Stopped`] com o mesmo\nerro.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_error"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -220,10 +224,6 @@
             "error": {
               "description": "O erro.",
               "$ref": "#/$defs/ErrorInfo"
-            },
-            "event": {
-              "type": "string",
-              "const": "run_error"
             }
           },
           "required": [
@@ -236,6 +236,10 @@
           "description": "O watch terminou. É sempre o último evento. Um erro antes de começar\n(um pedido que o watch não roda, um projeto que não abre) volta de\n[`run`] sem evento nenhum.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "stopped"
+            },
             "error": {
               "description": "Por que terminou sem ser pedido: o projeto sumiu. Vazio quando o\n[`Control`] cancelou.",
               "anyOf": [
@@ -246,10 +250,6 @@
                   "type": "null"
                 }
               ]
-            },
-            "event": {
-              "type": "string",
-              "const": "stopped"
             }
           },
           "required": [
@@ -2724,6 +2724,10 @@
           "description": "Um passo começou: o processo vai ser iniciado.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_started"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -2735,10 +2739,6 @@
             "command": {
               "description": "O que vai ser executado.",
               "$ref": "#/$defs/Invocation"
-            },
-            "event": {
-              "type": "string",
-              "const": "step_started"
             }
           },
           "required": [
@@ -2752,6 +2752,10 @@
           "description": "Uma linha que o processo escreveu, sem o fim de linha. Linhas de\nstdout e de stderr chegam na ordem em que a AURORA as leu, que pode não\nser exatamente a ordem em que o processo as escreveu.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "output"
+            },
             "step": {
               "description": "O passo que escreveu.",
               "$ref": "#/$defs/Step"
@@ -2771,10 +2775,6 @@
             "diagnostic": {
               "description": "A linha é uma mensagem da ferramenta, que volta interpretada em\n`diagnostics` no resultado: tudo do stderr, todo o stdout dos\ncompiladores, e no stdout de uma simulação as linhas do próprio\nsimulador (`$finish called at`, `VCD info:`, o `ERROR:` de um\n`$error`). `false` é saída do programa, como o `$display` do\ntestbench. Decidido linha a linha: a continuação indentada de uma\nmensagem conta como `false`.",
               "type": "boolean"
-            },
-            "event": {
-              "type": "string",
-              "const": "output"
             }
           },
           "required": [
@@ -2790,6 +2790,10 @@
           "description": "O processo do passo terminou.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_finished"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -2807,10 +2811,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "event": {
-              "type": "string",
-              "const": "step_finished"
             }
           },
           "required": [
