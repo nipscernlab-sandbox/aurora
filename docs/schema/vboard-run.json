@@ -951,13 +951,13 @@
           "description": "Chaves deslizantes: o bit fica no valor da chave.",
           "type": "object",
           "properties": {
-            "signal": {
-              "description": "O sinal de entrada.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "switches"
+            },
+            "signal": {
+              "description": "O sinal de entrada.",
+              "type": "string"
             }
           },
           "additionalProperties": false,
@@ -970,13 +970,13 @@
           "description": "Botões: o bit muda enquanto o botão está apertado (vai a 0 num sinal\nativo em baixo, como os KEY das placas da Terasic).",
           "type": "object",
           "properties": {
-            "signal": {
-              "description": "O sinal de entrada.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "buttons"
+            },
+            "signal": {
+              "description": "O sinal de entrada.",
+              "type": "string"
             }
           },
           "additionalProperties": false,
@@ -989,6 +989,10 @@
           "description": "LEDs, um por bit.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "leds"
+            },
             "signal": {
               "description": "O sinal de saída.",
               "type": "string"
@@ -996,10 +1000,6 @@
             "color": {
               "description": "A cor dos LEDs.",
               "$ref": "#/$defs/LedColor"
-            },
-            "kind": {
-              "type": "string",
-              "const": "leds"
             }
           },
           "additionalProperties": false,
@@ -1013,16 +1013,16 @@
           "description": "Displays de 7 segmentos, um sinal por dígito, da esquerda para a\ndireita. Bit 0 é o segmento a, bit 6 o segmento g; um oitavo bit é o\nponto decimal.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "seven_segment"
+            },
             "digits": {
               "description": "Os dígitos, da esquerda para a direita.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "seven_segment"
             }
           },
           "additionalProperties": false,
@@ -1035,6 +1035,10 @@
           "description": "Saída de vídeo VGA (ou o vídeo paralelo de um transmissor HDMI): a\nplaca virtual remonta a imagem pelos sinais de sincronismo.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "vga"
+            },
             "red": {
               "description": "O canal vermelho.",
               "type": "string"
@@ -1068,10 +1072,6 @@
                 "string",
                 "null"
               ]
-            },
-            "kind": {
-              "type": "string",
-              "const": "vga"
             }
           },
           "additionalProperties": false,
@@ -1088,6 +1088,10 @@
           "description": "Teclado PS/2: o projeto recebe os quadros do teclado nos dois fios.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ps2"
+            },
             "clock": {
               "description": "O relógio do teclado (entrada do FPGA).",
               "type": "string"
@@ -1095,10 +1099,6 @@
             "data": {
               "description": "O dado do teclado (entrada do FPGA).",
               "type": "string"
-            },
-            "kind": {
-              "type": "string",
-              "const": "ps2"
             }
           },
           "additionalProperties": false,
@@ -1112,6 +1112,10 @@
           "description": "Porta serial (UART).",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "uart"
+            },
             "tx": {
               "description": "O que o projeto transmite (saída do FPGA).",
               "type": "string"
@@ -1128,10 +1132,6 @@
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "uart"
             }
           },
           "additionalProperties": false,

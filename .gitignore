@@ -14,7 +14,7 @@
 /dist/
 
 # instruções locais para agentes de IA (não vão para o repositório)
-/AGENTS*.md
+/AGENTS.*.md
 
 # Python
 __pycache__/

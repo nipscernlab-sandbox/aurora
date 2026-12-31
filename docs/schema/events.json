@@ -18,6 +18,10 @@
           "description": "Um passo começou: o processo vai ser iniciado.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_started"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -29,10 +33,6 @@
             "command": {
               "description": "O que vai ser executado.",
               "$ref": "#/$defs/Invocation"
-            },
-            "event": {
-              "type": "string",
-              "const": "step_started"
             }
           },
           "required": [
@@ -46,6 +46,10 @@
           "description": "Uma linha que o processo escreveu, sem o fim de linha. Linhas de\nstdout e de stderr chegam na ordem em que a AURORA as leu, que pode não\nser exatamente a ordem em que o processo as escreveu.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "output"
+            },
             "step": {
               "description": "O passo que escreveu.",
               "$ref": "#/$defs/Step"
@@ -65,10 +69,6 @@
             "diagnostic": {
               "description": "A linha é uma mensagem da ferramenta, que volta interpretada em\n`diagnostics` no resultado: tudo do stderr, todo o stdout dos\ncompiladores, e no stdout de uma simulação as linhas do próprio\nsimulador (`$finish called at`, `VCD info:`, o `ERROR:` de um\n`$error`). `false` é saída do programa, como o `$display` do\ntestbench. Decidido linha a linha: a continuação indentada de uma\nmensagem conta como `false`.",
               "type": "boolean"
-            },
-            "event": {
-              "type": "string",
-              "const": "output"
             }
           },
           "required": [
@@ -84,6 +84,10 @@
           "description": "O processo do passo terminou.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_finished"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -101,10 +105,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "event": {
-              "type": "string",
-              "const": "step_finished"
             }
           },
           "required": [
