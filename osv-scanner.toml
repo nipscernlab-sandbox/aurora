@@ -1,0 +1,6 @@
+# Avisos que o CI aceita (o job `advisories` do ci.yml). Cada exceção diz o
+# motivo, e sai daqui quando houver versão com o conserto.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono sem manutenção, e sem versão nova. Dá a hora local do --watch, e o trash também o usa."
