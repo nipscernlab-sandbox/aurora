@@ -721,9 +721,10 @@ Depois confira:
 Toda mudança precisa ser explicável por quem a submete: o que ela faz, por
 que é assim e como foi testada. Vale também quando um assistente de IA
 escreveu o código. Quem submete responde por cada linha; se não sabe
-explicar uma, ela não está pronta. Instruções locais para assistentes de IA
-ficam em `AGENTS*.md` na raiz, que o `.gitignore` deixa fora do
-repositório.
+explicar uma, ela não está pronta. As regras para assistentes de IA estão no
+[AGENTS.md](AGENTS.md). As instruções só da sua máquina ficam em
+`AGENTS.<nome>.md` na raiz (`AGENTS.local.md`, por exemplo), que o
+`.gitignore` deixa fora do repositório.
 
 A cada pull request, o `ci.yml` roda a formatação, o clippy, o `cargo doc` e
 todos os testes do Rust no Linux e no Windows, e o `vscode.yml` testa a
