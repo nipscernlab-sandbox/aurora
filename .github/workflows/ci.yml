@@ -6,7 +6,8 @@
 #   Windows. O GitHub define CI, e com ela uma ferramenta ausente é falha, não
 #   teste pulado. O teste que abre a janela do surfer-aurora
 #   (AURORA_TEST_GUI) não roda: não há tela no Linux do runner.
-# - `ci`: o resultado dos dois. É a única verificação que a regra da main
+# - `actions`: toda ação dos workflows fixada no SHA de um commit.
+# - `ci`: o resultado dos três. É a única verificação que a regra da main
 #   precisa exigir, e o nome dela não muda quando a matriz muda.
 #
 # Os instaladores não são montados aqui: são do release.yml. O macOS também
@@ -146,10 +147,28 @@ jobs:
           AURORA_TEST_BUNDLE: ${{ github.workspace }}/dist/toolchain
         run: cargo test --workspace --locked --no-fail-fast -- --test-threads=2
 
+  actions:
+    name: ações fixadas
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Uma tag ou um branch muda de lugar, e o código que roda aqui mudaria
+      # sem um commit neste repositório.
+      - name: Ações fixadas num commit
+        run: |
+          loose=$(grep -rnE '^ *(- +)?uses:' .github/workflows |
+            grep -vE 'uses: +(\./|[^@ ]+@[0-9a-f]{40} +# )' || true)
+          if [ -n "$loose" ]; then
+            echo "Ações sem o SHA inteiro do commit e a versão no comentário:"
+            echo "$loose"
+            exit 1
+          fi
+
   ci:
     name: ci
     if: always()
-    needs: [checks, tests]
+    needs: [checks, tests, actions]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -157,6 +176,7 @@ jobs:
         env:
           CHECKS: ${{ needs.checks.result }}
           TESTS: ${{ needs.tests.result }}
+          ACTIONS: ${{ needs.actions.result }}
         run: |
-          echo "checks: $CHECKS, tests: $TESTS"
-          test "$CHECKS" = success && test "$TESTS" = success
+          echo "checks: $CHECKS, tests: $TESTS, actions: $ACTIONS"
+          test "$CHECKS" = success && test "$TESTS" = success && test "$ACTIONS" = success
