@@ -6,6 +6,9 @@ name: VHDL no Linux e no macOS
 # executável de cada simulação com o gcc do sistema (e, no Linux, com o
 # libz.so que a AURORA cria apontando para o do bundle). Com CI definido, um
 # teste sem a ferramenta falha em vez de ser pulado.
+#
+# No Linux, o Ubuntu 24.04 e não o 22.04 dos instaladores: as bibliotecas do
+# OSS CAD Suite só ligam com a glibc 2.38 ou mais nova.
 
 on:
   workflow_dispatch:
@@ -15,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-15]
+        os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     env:
       CI: "1"
