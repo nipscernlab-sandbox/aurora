@@ -682,8 +682,9 @@ um, em geral, não quebra.
 
 ## Antes de mandar a mudança
 
-Rode as verificações. Nenhuma delas roda sozinha no GitHub hoje, nem na
-release:
+Rode as verificações. O `ci.yml` as repete em cada pull request, no Linux e
+no Windows, e rodar antes na sua máquina mostra o erro mais cedo. No macOS e
+na release, nenhuma delas roda sozinha:
 
 ```sh
 cargo fmt --check
@@ -696,11 +697,8 @@ cargo test --workspace --doc
 No PowerShell, o `cargo doc` é
 `$env:RUSTDOCFLAGS = "-D warnings"; cargo doc --no-deps`.
 
-Hoje o `cargo fmt --check` acusa arquivos que já estavam fora do `rustfmt`
-antes da sua mudança. Até eles serem formatados de uma vez (seção 8 da
-[metodologia](docs/METODOLOGIA.md)), formate só os arquivos que você
-criou ou mexeu, com `rustfmt --edition 2024 <arquivo>`, e não misture a
-formatação de outros arquivos na sua mudança.
+O código está todo no formato do `rustfmt`: se o `cargo fmt --check`
+acusar um arquivo, `cargo fmt` o conserta.
 
 Depois confira:
 

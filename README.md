@@ -38,7 +38,9 @@ Verilator, com o compilador, vêm do bloco MSYS2 do
 
 Plataformas: Linux x64 (glibc 2.35: Ubuntu 22.04, Debian 12, Fedora 36,
 Arch ou mais novos), macOS 13 ou mais novo em Apple Silicon, Windows 10 e
-11 x64.
+11 x64. No Linux, a simulação de VHDL e a de cocotb com o Verilator pedem a
+glibc 2.38 (Ubuntu 24.04, por exemplo) e não funcionam no Ubuntu 22.04 nem no
+Debian 12 ([requisitos](docs/INSTALL.md#requisitos)).
 
 ## Instalar
 
