@@ -2616,6 +2616,10 @@
           "description": "Compila os processadores pedidos (vazio: todos), mesmo que um falhe,\npara mostrar todos os erros. Registra no `.spf` o que gerou e grava\nrelatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "build"
+            },
             "processors": {
               "description": "Os processadores; vazio é todos os do projeto.",
               "type": "array",
@@ -2623,10 +2627,6 @@
                 "type": "string"
               },
               "default": []
-            },
-            "flow": {
-              "type": "string",
-              "const": "build"
             }
           },
           "required": [
@@ -2637,6 +2637,10 @@
           "description": "Verifica o Verilog que está no disco, sem compilar os processadores.\nGrava relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "check"
+            },
             "file": {
               "description": "Só os módulos deste arquivo como raiz.",
               "type": [
@@ -2657,10 +2661,6 @@
               "description": "Acrescenta o `verilator --lint-only`.",
               "type": "boolean",
               "default": false
-            },
-            "flow": {
-              "type": "string",
-              "const": "check"
             }
           },
           "required": [
@@ -2671,6 +2671,10 @@
           "description": "A hierarquia do design e de cada testbench, elaborada pelo Icarus,\ndo que está no disco. Não compila nem grava relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "hierarchy"
+            },
             "processor": {
               "description": "Só este processador.",
               "type": [
@@ -2678,10 +2682,6 @@
                 "null"
               ],
               "default": null
-            },
-            "flow": {
-              "type": "string",
-              "const": "hierarchy"
             }
           },
           "required": [
@@ -2692,6 +2692,10 @@
           "description": "Compila os processadores que faltam (parando no primeiro que falhar)\ne simula o processador ou o projeto. Grava relatório; abre a onda se\npedido.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "simulate"
+            },
             "processor": {
               "description": "Simula este processador com o testbench do YANC; `None`, a\nsimulação do projeto.",
               "type": [
@@ -2731,10 +2735,6 @@
               "description": "Abrir a onda se a simulação a entregar, conforme\n[`FlowOptions::wave`]. A simulação rápida não tem onda.",
               "type": "boolean",
               "default": false
-            },
-            "flow": {
-              "type": "string",
-              "const": "simulate"
             }
           },
           "required": [
@@ -2746,6 +2746,10 @@
           "description": "Compila os processadores que faltam e sintetiza o processador ou o\ntopo do projeto com o Yosys. Grava relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "synthesize"
+            },
             "processor": {
               "description": "Sintetiza só este processador; `None`, o topo do projeto.",
               "type": [
@@ -2771,10 +2775,6 @@
               "description": "Grava o HTML do RTL viewer ao lado do netlist e o abre conforme\n[`FlowOptions::viewer_opener`].",
               "type": "boolean",
               "default": false
-            },
-            "flow": {
-              "type": "string",
-              "const": "synthesize"
             }
           },
           "required": [
@@ -2785,6 +2785,10 @@
           "description": "Desenha outro módulo de um netlist que já existe, sem sintetizar de\nnovo. Sem relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "schematic"
+            },
             "netlist": {
               "description": "O `hierarchy.json` da síntese.",
               "type": "string"
@@ -2797,10 +2801,6 @@
               "description": "Escrever a largura dos barramentos nas arestas.",
               "type": "boolean",
               "default": true
-            },
-            "flow": {
-              "type": "string",
-              "const": "schematic"
             }
           },
           "required": [
@@ -2826,6 +2826,10 @@
           "description": "Grava na placa o `.sof` da última compilação. Recurso experimental;\nsem relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "fpga_program"
+            },
             "cable": {
               "description": "O cabo; `None`, o primeiro que o Quartus lista.",
               "type": [
@@ -2833,10 +2837,6 @@
                 "null"
               ],
               "default": null
-            },
-            "flow": {
-              "type": "string",
-              "const": "fpga_program"
             }
           },
           "required": [
@@ -2847,6 +2847,10 @@
           "description": "Corrige um exercício do `aurora learn` e grava se ele está resolvido;\na correção vai em [`FlowOutcome::learn`]. Quem roda é o servidor do\nAURORA, que linka o aurora-learn: o [`run`] do core responde\n`unsupported`. Sem relatório.",
           "type": "object",
           "properties": {
+            "flow": {
+              "type": "string",
+              "const": "learn"
+            },
             "root": {
               "description": "A pasta de exercícios (ou uma pasta dentro dela).",
               "type": "string"
@@ -2854,10 +2858,6 @@
             "exercise": {
               "description": "O exercício.",
               "type": "string"
-            },
-            "flow": {
-              "type": "string",
-              "const": "learn"
             }
           },
           "required": [
@@ -3027,13 +3027,13 @@
           "description": "Um arquivo VCD, FST ou GHW.",
           "type": "object",
           "properties": {
-            "path": {
-              "description": "O arquivo.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "file"
+            },
+            "path": {
+              "description": "O arquivo.",
+              "type": "string"
             }
           },
           "required": [
@@ -3045,6 +3045,10 @@
           "description": "A onda da simulação de um processador do projeto, ou, sem\nprocessador, a da simulação do projeto\n([`waveform_path`](crate::waveform_path)).",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "project"
+            },
             "processor": {
               "description": "O processador; `None`, o projeto.",
               "type": [
@@ -3052,10 +3056,6 @@
                 "null"
               ],
               "default": null
-            },
-            "kind": {
-              "type": "string",
-              "const": "project"
             }
           },
           "required": [
@@ -3110,13 +3110,13 @@
           "description": "Um arquivo de estado ou de comandos do Surfer (o layout de um\nexercício do aurora-learn).",
           "type": "object",
           "properties": {
-            "path": {
-              "description": "O arquivo (`.surf.ron` ou `.sucl`).",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "file"
+            },
+            "path": {
+              "description": "O arquivo (`.surf.ron` ou `.sucl`).",
+              "type": "string"
             }
           },
           "required": [
@@ -3392,6 +3392,10 @@
           "description": "O valor de chaves (bit 1 = chave para cima) ou dos botões apertados\n(bit 1 = apertado; a polaridade da placa é aplicada no pino).",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "set"
+            },
             "device": {
               "description": "O periférico (`SW`, `KEY`).",
               "type": "string"
@@ -3401,10 +3405,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "set"
             }
           },
           "additionalProperties": false,
@@ -3418,6 +3418,10 @@
           "description": "Uma tecla do teclado do computador, apertada ou solta, para o teclado\nPS/2. O código é o `KeyboardEvent.code` dos navegadores (`KeyA`,\n`Enter`, `ArrowUp`, `IntlRo`).",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "key"
+            },
             "device": {
               "description": "O periférico PS/2.",
               "type": "string"
@@ -3429,10 +3433,6 @@
             "pressed": {
               "description": "Apertada (`true`) ou solta (`false`).",
               "type": "boolean"
-            },
-            "kind": {
-              "type": "string",
-              "const": "key"
             }
           },
           "additionalProperties": false,
@@ -3447,6 +3447,10 @@
           "description": "Texto: no teclado PS/2, cada caractere vira as teclas que o digitam\nnum teclado americano (letras, números, espaço, Enter e a pontuação\ncomum); na UART, os bytes em UTF-8.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
             "device": {
               "description": "O teclado PS/2 ou a UART.",
               "type": "string"
@@ -3454,10 +3458,6 @@
             "text": {
               "description": "O texto.",
               "type": "string"
-            },
-            "kind": {
-              "type": "string",
-              "const": "text"
             }
           },
           "additionalProperties": false,
@@ -3471,6 +3471,10 @@
           "description": "Bytes crus: códigos de tecla do PS/2 ou bytes para o RX da UART.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "bytes"
+            },
             "device": {
               "description": "O teclado PS/2 ou a UART.",
               "type": "string"
@@ -3484,10 +3488,6 @@
                 "minimum": 0,
                 "maximum": 255
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "bytes"
             }
           },
           "additionalProperties": false,
@@ -3529,15 +3529,15 @@
           "description": "Roda esse número de flancos de relógio e para.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "step"
+            },
             "edges": {
               "description": "Quantos flancos (dois por ciclo de um relógio).",
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "step"
             }
           },
           "additionalProperties": false,
@@ -3550,14 +3550,14 @@
           "description": "Limita a velocidade: 1 é o tempo real, 0 é o mais rápido possível.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "speed"
+            },
             "limit": {
               "description": "Segundos simulados por segundo de relógio; 0 sem limite.",
               "type": "number",
               "format": "double"
-            },
-            "kind": {
-              "type": "string",
-              "const": "speed"
             }
           },
           "additionalProperties": false,

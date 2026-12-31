@@ -1657,13 +1657,13 @@
           "description": "Chaves deslizantes: o bit fica no valor da chave.",
           "type": "object",
           "properties": {
-            "signal": {
-              "description": "O sinal de entrada.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "switches"
+            },
+            "signal": {
+              "description": "O sinal de entrada.",
+              "type": "string"
             }
           },
           "additionalProperties": false,
@@ -1676,13 +1676,13 @@
           "description": "Botões: o bit muda enquanto o botão está apertado (vai a 0 num sinal\nativo em baixo, como os KEY das placas da Terasic).",
           "type": "object",
           "properties": {
-            "signal": {
-              "description": "O sinal de entrada.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "buttons"
+            },
+            "signal": {
+              "description": "O sinal de entrada.",
+              "type": "string"
             }
           },
           "additionalProperties": false,
@@ -1695,6 +1695,10 @@
           "description": "LEDs, um por bit.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "leds"
+            },
             "signal": {
               "description": "O sinal de saída.",
               "type": "string"
@@ -1702,10 +1706,6 @@
             "color": {
               "description": "A cor dos LEDs.",
               "$ref": "#/$defs/LedColor"
-            },
-            "kind": {
-              "type": "string",
-              "const": "leds"
             }
           },
           "additionalProperties": false,
@@ -1719,16 +1719,16 @@
           "description": "Displays de 7 segmentos, um sinal por dígito, da esquerda para a\ndireita. Bit 0 é o segmento a, bit 6 o segmento g; um oitavo bit é o\nponto decimal.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "seven_segment"
+            },
             "digits": {
               "description": "Os dígitos, da esquerda para a direita.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "kind": {
-              "type": "string",
-              "const": "seven_segment"
             }
           },
           "additionalProperties": false,
@@ -1741,6 +1741,10 @@
           "description": "Saída de vídeo VGA (ou o vídeo paralelo de um transmissor HDMI): a\nplaca virtual remonta a imagem pelos sinais de sincronismo.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "vga"
+            },
             "red": {
               "description": "O canal vermelho.",
               "type": "string"
@@ -1774,10 +1778,6 @@
                 "string",
                 "null"
               ]
-            },
-            "kind": {
-              "type": "string",
-              "const": "vga"
             }
           },
           "additionalProperties": false,
@@ -1794,6 +1794,10 @@
           "description": "Teclado PS/2: o projeto recebe os quadros do teclado nos dois fios.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ps2"
+            },
             "clock": {
               "description": "O relógio do teclado (entrada do FPGA).",
               "type": "string"
@@ -1801,10 +1805,6 @@
             "data": {
               "description": "O dado do teclado (entrada do FPGA).",
               "type": "string"
-            },
-            "kind": {
-              "type": "string",
-              "const": "ps2"
             }
           },
           "additionalProperties": false,
@@ -1818,6 +1818,10 @@
           "description": "Porta serial (UART).",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "uart"
+            },
             "tx": {
               "description": "O que o projeto transmite (saída do FPGA).",
               "type": "string"
@@ -1834,10 +1838,6 @@
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "uart"
             }
           },
           "additionalProperties": false,
@@ -6202,6 +6202,10 @@
           "description": "Um bit de um sinal da placa, invertido ou não.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pin"
+            },
             "signal": {
               "description": "O sinal.",
               "type": "string"
@@ -6215,10 +6219,6 @@
             "invert": {
               "description": "Invertido (`!`).",
               "type": "boolean"
-            },
-            "kind": {
-              "type": "string",
-              "const": "pin"
             }
           },
           "required": [
@@ -6232,13 +6232,13 @@
           "description": "Um valor fixo.",
           "type": "object",
           "properties": {
-            "value": {
-              "description": "O valor.",
-              "type": "boolean"
-            },
             "kind": {
               "type": "string",
               "const": "constant"
+            },
+            "value": {
+              "description": "O valor.",
+              "type": "boolean"
             }
           },
           "required": [
@@ -6993,13 +6993,13 @@
           "description": "Todas as amostras erradas desta saída estão em X ou Z: ela não é\natribuída, ou depende de algo que não é.",
           "type": "object",
           "properties": {
-            "output": {
-              "description": "A saída.",
-              "type": "string"
-            },
             "kind": {
               "type": "string",
               "const": "undriven_output"
+            },
+            "output": {
+              "description": "A saída.",
+              "type": "string"
             }
           },
           "required": [
@@ -7024,6 +7024,10 @@
           "description": "A síntese achou um latch: o sinal guarda o valor quando nenhum ramo\ndo `always` o atribui. Num circuito combinacional, faltou um `else`,\num `default` ou um valor antes do `if`. Pode aparecer com o exercício\nresolvido: a simulação passa, e o circuito não é o que parece.",
           "type": "object",
           "properties": {
+            "kind": {
+              "type": "string",
+              "const": "latch_inferred"
+            },
             "signal": {
               "description": "O sinal (`modulo.sinal` quando é de um submódulo).",
               "type": "string"
@@ -7036,10 +7040,6 @@
               ],
               "format": "uint32",
               "minimum": 0
-            },
-            "kind": {
-              "type": "string",
-              "const": "latch_inferred"
             }
           },
           "required": [
@@ -8051,15 +8051,15 @@
           "description": "Ainda não autorizou: pergunte de novo depois de `interval` segundos.",
           "type": "object",
           "properties": {
+            "state": {
+              "type": "string",
+              "const": "pending"
+            },
             "interval": {
               "description": "O intervalo, em segundos (o GitHub o aumenta se a pergunta vier\ncedo demais).",
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "state": {
-              "type": "string",
-              "const": "pending"
             }
           },
           "required": [
@@ -8071,13 +8071,13 @@
           "description": "Entrou.",
           "type": "object",
           "properties": {
-            "account": {
-              "description": "A conta.",
-              "$ref": "#/$defs/Account"
-            },
             "state": {
               "type": "string",
               "const": "done"
+            },
+            "account": {
+              "description": "A conta.",
+              "$ref": "#/$defs/Account"
             }
           },
           "required": [
@@ -8120,13 +8120,13 @@
           "description": "Uma fase começou.",
           "type": "object",
           "properties": {
-            "phase": {
-              "description": "Qual.",
-              "$ref": "#/$defs/Phase"
-            },
             "type": {
               "type": "string",
               "const": "phase"
+            },
+            "phase": {
+              "description": "Qual.",
+              "$ref": "#/$defs/Phase"
             }
           },
           "required": [
@@ -8138,16 +8138,16 @@
           "description": "Eventos do core, na ordem em que aconteceram.",
           "type": "object",
           "properties": {
+            "type": {
+              "type": "string",
+              "const": "events"
+            },
             "events": {
               "description": "Os eventos (`step_started`, `output`, `step_finished`).",
               "type": "array",
               "items": {
                 "$ref": "#/$defs/Event"
               }
-            },
-            "type": {
-              "type": "string",
-              "const": "events"
             }
           },
           "required": [
@@ -8159,6 +8159,10 @@
           "description": "Linhas de saída que ficaram de fora ([`Throttle`]), no lugar onde\nestariam: antes da próxima linha que passou ou do fim do passo.",
           "type": "object",
           "properties": {
+            "type": {
+              "type": "string",
+              "const": "output_omitted"
+            },
             "step": {
               "description": "O passo que as escreveu.",
               "$ref": "#/$defs/Step"
@@ -8172,10 +8176,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "type": {
-              "type": "string",
-              "const": "output_omitted"
             }
           },
           "required": [
@@ -8189,13 +8189,13 @@
           "description": "Um processador terminou de compilar.",
           "type": "object",
           "properties": {
-            "result": {
-              "description": "O resultado.",
-              "$ref": "#/$defs/BuildResult"
-            },
             "type": {
               "type": "string",
               "const": "build"
+            },
+            "result": {
+              "description": "O resultado.",
+              "$ref": "#/$defs/BuildResult"
             }
           },
           "required": [
@@ -8207,13 +8207,13 @@
           "description": "A placa virtual subiu ([`crate::virtual_board::run`]): a placa, o topo\ne os periféricos.",
           "type": "object",
           "properties": {
-            "layout": {
-              "description": "A placa virtual.",
-              "$ref": "#/$defs/BoardLayout"
-            },
             "type": {
               "type": "string",
               "const": "vboard_ready"
+            },
+            "layout": {
+              "description": "A placa virtual.",
+              "$ref": "#/$defs/BoardLayout"
             }
           },
           "required": [
@@ -8225,13 +8225,13 @@
           "description": "O estado da placa virtual: LEDs, segmentos e UART.",
           "type": "object",
           "properties": {
-            "state": {
-              "description": "O estado.",
-              "$ref": "#/$defs/BoardState"
-            },
             "type": {
               "type": "string",
               "const": "vboard_state"
+            },
+            "state": {
+              "description": "O estado.",
+              "$ref": "#/$defs/BoardState"
             }
           },
           "required": [
@@ -8243,13 +8243,13 @@
           "description": "Um quadro de vídeo novo da placa virtual.",
           "type": "object",
           "properties": {
-            "frame": {
-              "description": "O quadro, em PNG.",
-              "$ref": "#/$defs/Frame"
-            },
             "type": {
               "type": "string",
               "const": "vboard_frame"
+            },
+            "frame": {
+              "description": "O quadro, em PNG.",
+              "$ref": "#/$defs/Frame"
             }
           },
           "required": [
@@ -8261,6 +8261,10 @@
           "description": "As linhas que o projeto escreveu na placa virtual (`$display`), em\nlotes de no máximo 100, um por estado; as que passam disso são só\ncontadas.",
           "type": "object",
           "properties": {
+            "type": {
+              "type": "string",
+              "const": "vboard_output"
+            },
             "lines": {
               "description": "As linhas, na ordem.",
               "type": "array",
@@ -8273,10 +8277,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "type": {
-              "type": "string",
-              "const": "vboard_output"
             }
           },
           "required": [
@@ -8289,13 +8289,13 @@
           "description": "Um evento do `flow.watch` ([`crate::watch`]): rodadas, fases,\nresultados.",
           "type": "object",
           "properties": {
-            "event": {
-              "description": "O evento.",
-              "$ref": "#/$defs/WatchEvent"
-            },
             "type": {
               "type": "string",
               "const": "watch"
+            },
+            "event": {
+              "description": "O evento.",
+              "$ref": "#/$defs/WatchEvent"
             }
           },
           "required": [
@@ -8307,6 +8307,10 @@
           "description": "Progresso de uma instalação ou atualização da AURORA (o evento do\ninstalador, serializado por ele; o core não conhece o tipo).",
           "type": "object",
           "properties": {
+            "type": {
+              "type": "string",
+              "const": "install"
+            },
             "event": {
               "description": "O evento, em JSON."
             },
@@ -8316,10 +8320,6 @@
                 "string",
                 "null"
               ]
-            },
-            "type": {
-              "type": "string",
-              "const": "install"
             }
           },
           "required": [
@@ -8396,6 +8396,10 @@
           "description": "Um passo começou: o processo vai ser iniciado.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_started"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -8407,10 +8411,6 @@
             "command": {
               "description": "O que vai ser executado.",
               "$ref": "#/$defs/Invocation"
-            },
-            "event": {
-              "type": "string",
-              "const": "step_started"
             }
           },
           "required": [
@@ -8424,6 +8424,10 @@
           "description": "Uma linha que o processo escreveu, sem o fim de linha. Linhas de\nstdout e de stderr chegam na ordem em que a AURORA as leu, que pode não\nser exatamente a ordem em que o processo as escreveu.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "output"
+            },
             "step": {
               "description": "O passo que escreveu.",
               "$ref": "#/$defs/Step"
@@ -8443,10 +8447,6 @@
             "diagnostic": {
               "description": "A linha é uma mensagem da ferramenta, que volta interpretada em\n`diagnostics` no resultado: tudo do stderr, todo o stdout dos\ncompiladores, e no stdout de uma simulação as linhas do próprio\nsimulador (`$finish called at`, `VCD info:`, o `ERROR:` de um\n`$error`). `false` é saída do programa, como o `$display` do\ntestbench. Decidido linha a linha: a continuação indentada de uma\nmensagem conta como `false`.",
               "type": "boolean"
-            },
-            "event": {
-              "type": "string",
-              "const": "output"
             }
           },
           "required": [
@@ -8462,6 +8462,10 @@
           "description": "O processo do passo terminou.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "step_finished"
+            },
             "step": {
               "description": "Qual passo.",
               "$ref": "#/$defs/Step"
@@ -8479,10 +8483,6 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
-            },
-            "event": {
-              "type": "string",
-              "const": "step_finished"
             }
           },
           "required": [
@@ -8612,16 +8612,16 @@
           "description": "Os arquivos vigiados: no começo, e de novo depois de uma rodada que\nmudou a lista (um arquivo registrado no `.spf`, um fonte criado).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "watching"
+            },
             "inputs": {
               "description": "Os arquivos, em ordem; um registrado no `.spf` entra mesmo que\nainda não exista.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "watching"
             }
           },
           "required": [
@@ -8633,16 +8633,16 @@
           "description": "Arquivos vigiados que mudaram, foram criados ou foram apagados.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "changed"
+            },
             "paths": {
               "description": "Os arquivos, em ordem.",
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "changed"
             }
           },
           "required": [
@@ -8654,6 +8654,10 @@
           "description": "Uma rodada começou.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_started"
+            },
             "run": {
               "description": "O número da rodada, a partir de 1.",
               "type": "integer",
@@ -8666,10 +8670,6 @@
               "items": {
                 "type": "string"
               }
-            },
-            "event": {
-              "type": "string",
-              "const": "run_started"
             }
           },
           "required": [
@@ -8682,6 +8682,10 @@
           "description": "Uma fase da rodada começou ([`Progress::Phase`]). Vem uma vez por fase\nem cada rodada, mesmo quando o projeto ocupado a faz recomeçar.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "phase"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -8691,10 +8695,6 @@
             "phase": {
               "description": "A fase.",
               "$ref": "#/$defs/Phase"
-            },
-            "event": {
-              "type": "string",
-              "const": "phase"
             }
           },
           "required": [
@@ -8707,6 +8707,10 @@
           "description": "Um processador da rodada terminou de compilar ([`Progress::Built`]).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "built"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -8716,10 +8720,6 @@
             "result": {
               "description": "O resultado.",
               "$ref": "#/$defs/BuildResult"
-            },
-            "event": {
-              "type": "string",
-              "const": "built"
             }
           },
           "required": [
@@ -8732,6 +8732,10 @@
           "description": "O projeto está ocupado e a rodada espera: pela trava de outra\noperação da AURORA, deste ou de outro processo, tentando de novo a\ncada segundo; ou, na fila de um servidor ([`run_queued`]), por um\npedido na frente dela, e roda quando ele acabar. Vem uma vez por\nrodada.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "blocked"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -8741,10 +8745,6 @@
             "operation": {
               "description": "O nome da trava ocupada, como em `operation_in_progress` (o\nprocessador ou o projeto); na fila, o do projeto.",
               "type": "string"
-            },
-            "event": {
-              "type": "string",
-              "const": "blocked"
             }
           },
           "required": [
@@ -8757,6 +8757,10 @@
           "description": "A rodada foi até o fim; `outcome.status` diz como (`succeeded`,\n`failed`, `timed_out`).",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_finished"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -8766,10 +8770,6 @@
             "outcome": {
               "description": "O resultado do fluxo.",
               "$ref": "#/$defs/FlowOutcome"
-            },
-            "event": {
-              "type": "string",
-              "const": "run_finished"
             }
           },
           "required": [
@@ -8782,15 +8782,15 @@
           "description": "A rodada foi cancelada: por uma gravação, e outra rodada vem logo, ou\npelo fim do watch.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_cancelled"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "event": {
-              "type": "string",
-              "const": "run_cancelled"
             }
           },
           "required": [
@@ -8802,6 +8802,10 @@
           "description": "A AURORA não conseguiu rodar a rodada (um `.spf` inválido no meio da\nedição, um componente que falta); o watch volta a esperar, menos\nquando o projeto sumiu, e aí vem [`WatchEvent::Stopped`] com o mesmo\nerro.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "run_error"
+            },
             "run": {
               "description": "A rodada.",
               "type": "integer",
@@ -8811,10 +8815,6 @@
             "error": {
               "description": "O erro.",
               "$ref": "#/$defs/ErrorInfo"
-            },
-            "event": {
-              "type": "string",
-              "const": "run_error"
             }
           },
           "required": [
@@ -8827,6 +8827,10 @@
           "description": "O watch terminou. É sempre o último evento. Um erro antes de começar\n(um pedido que o watch não roda, um projeto que não abre) volta de\n[`run`] sem evento nenhum.",
           "type": "object",
           "properties": {
+            "event": {
+              "type": "string",
+              "const": "stopped"
+            },
             "error": {
               "description": "Por que terminou sem ser pedido: o projeto sumiu. Vazio quando o\n[`Control`] cancelou.",
               "anyOf": [
@@ -8837,10 +8841,6 @@
                   "type": "null"
                 }
               ]
-            },
-            "event": {
-              "type": "string",
-              "const": "stopped"
             }
           },
           "required": [
