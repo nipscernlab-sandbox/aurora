@@ -7,7 +7,9 @@
 #   teste pulado. O teste que abre a janela do surfer-aurora
 #   (AURORA_TEST_GUI) não roda: não há tela no Linux do runner.
 # - `actions`: toda ação dos workflows fixada no SHA de um commit.
-# - `ci`: o resultado dos três. É a única verificação que a regra da main
+# - `advisories`: nenhuma dependência com aviso de segurança publicado, fora
+#   as exceções do osv-scanner.toml, cada uma com o motivo.
+# - `ci`: o resultado dos quatro. É a única verificação que a regra da main
 #   precisa exigir, e o nome dela não muda quando a matriz muda.
 #
 # Os instaladores não são montados aqui: são do release.yml. O macOS também
@@ -165,10 +167,31 @@ jobs:
             exit 1
           fi
 
+  advisories:
+    name: avisos das dependências
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: osv-scanner
+        env:
+          VERSION: "2.8.1"
+          SHA256: "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f"
+        run: |
+          curl -sSfL -o osv-scanner "https://github.com/google/osv-scanner/releases/download/v${VERSION}/osv-scanner_linux_amd64"
+          echo "${SHA256}  osv-scanner" | sha256sum --check
+          chmod +x osv-scanner
+      - name: Nenhum aviso sem exceção registrada
+        run: |
+          ./osv-scanner scan source --config osv-scanner.toml \
+            --lockfile Cargo.lock \
+            --lockfile editors/vscode/package-lock.json \
+            --lockfile packages/rtl-viewer/package-lock.json
+
   ci:
     name: ci
     if: always()
-    needs: [checks, tests, actions]
+    needs: [checks, tests, actions, advisories]
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     steps:
@@ -177,6 +200,8 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           TESTS: ${{ needs.tests.result }}
           ACTIONS: ${{ needs.actions.result }}
+          ADVISORIES: ${{ needs.advisories.result }}
         run: |
-          echo "checks: $CHECKS, tests: $TESTS, actions: $ACTIONS"
-          test "$CHECKS" = success && test "$TESTS" = success && test "$ACTIONS" = success
+          echo "checks: $CHECKS, tests: $TESTS, actions: $ACTIONS, advisories: $ADVISORIES"
+          test "$CHECKS" = success && test "$TESTS" = success &&
+            test "$ACTIONS" = success && test "$ADVISORIES" = success
