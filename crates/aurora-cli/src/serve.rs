@@ -2328,10 +2328,24 @@ mod tests {
         )
     }
 
+    /// Quanto um teste espera por algo que tem de acontecer. É folgado porque
+    /// a máquina pode estar ocupada com outras compilações, e não custa nada
+    /// ao teste que passa: a espera acaba quando a resposta chega.
+    const REPLY_WAIT: Duration = Duration::from_secs(60);
+
+    #[track_caller]
     fn next(rx: &mpsc::Receiver<String>) -> Value {
-        let line = rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("uma mensagem");
+        next_for(rx, "uma mensagem")
+    }
+
+    /// A próxima mensagem; se ela não vem, a falha diz o que se esperava
+    /// (`what`).
+    #[track_caller]
+    fn next_for(rx: &mpsc::Receiver<String>, what: &str) -> Value {
+        let line = match rx.recv_timeout(REPLY_WAIT) {
+            Ok(line) => line,
+            Err(e) => panic!("sem resposta em {REPLY_WAIT:?}: {what} ({e})"),
+        };
         serde_json::from_str(&line).expect("JSON")
     }
 
@@ -2423,7 +2437,7 @@ mod tests {
             &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string(),
         );
         let reply = loop {
-            let line = next(rx);
+            let line = next_for(rx, method);
             if line["id"] == id.as_str() {
                 break line;
             }
@@ -2712,7 +2726,7 @@ mod tests {
             "o pedido espera a vez"
         );
         drop(turn);
-        done.recv_timeout(Duration::from_secs(5))
+        done.recv_timeout(REPLY_WAIT)
             .expect("o pedido roda quando a vez é solta");
 
         // Com um pedido rodando, a vez espera, e a rodada é avisada disso. Um
@@ -2753,7 +2767,7 @@ mod tests {
             }),
         );
         gate.store(true, Ordering::SeqCst);
-        done.recv_timeout(Duration::from_secs(5))
+        done.recv_timeout(REPLY_WAIT)
             .expect("o pedido depois da vez abandonada roda");
         let line = server.worker("projeto").1;
         let mut settled = false;
