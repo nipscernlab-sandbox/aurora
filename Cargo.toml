@@ -40,7 +40,7 @@ png = "0.18"
 base64 = "0.22"
 flate2 = "1"
 schemars = "1"
-jsonschema = { version = "0.58", default-features = false }
+jsonschema = { version = "0.61", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "system"] }
 signal-hook = { version = "0.3", default-features = false }
 win32job = "2"
